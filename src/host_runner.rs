@@ -28,6 +28,20 @@ impl OracleResilienceReport {
     pub fn all_passed(&self) -> bool {
         !self.outcomes.is_empty() && self.outcomes.iter().all(|o| o.passed)
     }
+
+    pub fn to_markdown(&self) -> String {
+        let status = if self.all_passed() { "PASS" } else { "FAIL" };
+        let mut out = format!(
+            "# SEP-40 Oracle Resilience Report\n\n- **Status:** {}\n- **Scenarios:** {}\n\n| Scenario | Status | Detail |\n| :--- | :---: | :--- |\n",
+            status,
+            self.outcomes.len()
+        );
+        for o in &self.outcomes {
+            let s = if o.passed { "PASS" } else { "FAIL" };
+            out.push_str(&format!("| `{}` | {} | {} |\n", o.scenario, s, o.detail));
+        }
+        out
+    }
 }
 
 /// Real Soroban host resilience harness that deploys a SEP-40 oracle contract and a
