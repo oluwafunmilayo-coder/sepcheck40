@@ -12,6 +12,17 @@ pub struct ComparativeAuditReport {
     pub divergence_proven: bool,
 }
 
+impl ComparativeAuditReport {
+    pub fn to_markdown(&self) -> String {
+        format!(
+            "# SEP-40 Comparative Consumer Audit\n\n- **Safe Consumer Blocked Stale Quote:** {}\n- **Vulnerable Consumer Exploited:** {}\n- **Divergence Proven:** {}\n",
+            self.safe_consumer_blocked_stale,
+            self.vulnerable_consumer_exploited,
+            self.divergence_proven
+        )
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OracleResilienceOutcome {
     pub scenario: String,
