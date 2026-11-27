@@ -14,4 +14,7 @@ fn test_real_soroban_oracle_and_consumer_resilience_suite() {
     let md = report.to_markdown();
     assert!(md.contains("SEP-40 Oracle Resilience Report"));
     assert!(md.contains("stale_price_fault_rejected"));
+
+    let audit_md = audit.to_markdown();
+    assert!(audit_md.contains("Divergence Proven:** true"));
 }
