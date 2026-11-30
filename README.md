@@ -1,54 +1,41 @@
 # sepcheck40
 
-SEP-40 Decentralized Oracle Conformance and Fault-Injection Testing Suite for Stellar and Soroban.
+SEP-40 Soroban Oracle Resilience, Comparative Consumer Audit, and Feed Verification CLI.
 
 ## Overview
 
-Stellar Ecosystem Proposal 40 (SEP-0040) standardizes oracle contract interfaces for price feeds and financial data across Soroban protocols. Ensuring lending markets, AMMs, and derivative platforms handle edge-case oracle conditions gracefully is critical to on-chain financial safety.
+Stellar Ecosystem Proposal 40 (SEP-0040) standardizes oracle contract interfaces for price feeds on Soroban. Lending protocols, AMMs, and derivative vaults must safely reject stale timestamps, zero/negative prices, and missing asset quotes.
 
-`sepcheck40` provides automated conformance validation and fault-injection testing for SEP-40 compliant price oracle implementations.
+`sepcheck40` deploys real Soroban contracts inside `soroban-sdk` (`29.0.1`) and provides a runnable CLI to verify oracle fault resilience and price feed sanity:
 
-### Features
+- **Real Soroban Host Resilience Suite (`resilience`)**: Deploys `Sep40OracleContract` and `LendingConsumerContract` in `soroban_sdk::Env`, verifying healthy LTV computation and safe rejection under stale timestamp, zero price, and missing quote faults.
+- **Comparative Safe vs. Vulnerable Consumer Audit (`compare`)**: Runs both `LendingConsumerContract` (safe) and `VulnerableLendingConsumer` (unsafe) against the same stale oracle feed, proving falsifiable divergence.
+- **Offline Price Feed Auditor (`verify-feed`)**: Validates JSON price tick feeds for positive prices, timestamp monotonicity, and TWAP aggregation.
+- **Spec vs. Policy Separation**: Mandatory SEP-40 interface checks are separated from configurable DeFi risk policies (see [docs/SPEC_VS_POLICY.md](docs/SPEC_VS_POLICY.md)).
 
-- **Protocol Interface Conformance**: Validates contract interfaces against the SEP-40 specification (`base`, `assets`, `decimals`, `resolution`, `price`, `prices`, `lastprice`).
-- **Data Validation & Sanity Verification**: Asserts monotonic timestamp sequencing, decimal precision scaling, and price record sorting requirements.
-- **Fault-Injection Engine**: Simulates adverse oracle conditions against dependent smart contracts:
-  - Stale price feeds and timestamp halts
-  - Extreme price volatility shocks and deviation thresholds
-  - Missing asset quotes and unexpected zero/negative prices
-  - Round-trip decimal mismatch traps
-- **Automated Reporting**: Emits structured conformance matrices and violation diagnostics.
+## Build & Run
 
-## Getting Started
-
-### Prerequisites
-
-- Rust 1.79+
-- Soroban SDK
-
-### Installation
+Requires Rust 1.85+ (`soroban-sdk 29.0.1`).
 
 ```bash
-cargo install --path .
+# Run real Soroban host oracle fault-injection suite
+cargo run -- resilience --format markdown
+
+# Compare safe vs vulnerable lending consumers on a stale quote
+cargo run -- compare --format json
+
+# Audit a JSON price tick feed
+cargo run -- verify-feed examples/fixtures/price_ticks.json --format markdown
 ```
 
-### Running Conformance Tests
+## Verification
+
+Run the full unit, Soroban host, comparative audit, and E2E CLI test suite:
 
 ```bash
-# Verify a compiled oracle contract WASM against SEP-40
-sepcheck40 verify --wasm path/to/oracle.wasm
-
-# Run fault-injection simulation suite
-sepcheck40 fault-inject --wasm path/to/oracle.wasm --scenario stale-prices
+cargo test
 ```
-
-## Roadmap
-
-- [ ] SEP-40 core interface inspection & validation
-- [ ] Timestamp monotonicity and decimal precision verification
-- [ ] Fault-injection simulator (stale data, price jumps, missing feeds)
-- [ ] Conformance report generator (CLI table & JSON outputs)
 
 ## License
 
-Apache-2.0 or MIT
+Apache-2.0 OR MIT

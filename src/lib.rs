@@ -15,7 +15,9 @@ pub use host_oracle::{
     LendingConsumerContract, LendingConsumerContractClient, Sep40OracleContract,
     Sep40OracleContractClient, VulnerableLendingConsumer, VulnerableLendingConsumerClient,
 };
-pub use host_runner::{OracleResilienceOutcome, OracleResilienceReport, SorobanOracleRunner};
+pub use host_runner::{
+    ComparativeAuditReport, OracleResilienceOutcome, OracleResilienceReport, SorobanOracleRunner,
+};
 pub use metrics::{FeedJitterMetrics, JitterAnalyzer};
 pub use normalizer::{DecimalNormalizer, NormalizationError};
 pub use outlier::OutlierFilter;
