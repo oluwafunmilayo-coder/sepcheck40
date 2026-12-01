@@ -1,5 +1,6 @@
 use sepcheck40::{
-    Asset, ConformanceChecker, PriceData, SorobanOracleRunner, TwapAggregator,
+    Asset, ConformanceChecker, FeedJitterMetrics, JitterAnalyzer, OutlierFilter, PriceData,
+    SorobanOracleRunner, TwapAggregator,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -22,8 +23,16 @@ struct FeedAuditReport {
     ticks_analyzed: usize,
     positive_prices_ok: bool,
     monotonic_timestamps_ok: bool,
+    outliers_filtered: usize,
     twap_price: Option<i128>,
+    jitter: Option<FeedJitterMetrics>,
     violations: Vec<String>,
+}
+
+struct CliOpts<'a> {
+    format: &'a str,
+    out_path: Option<&'a str>,
+    max_deviation_bps: Option<u32>,
 }
 
 fn print_usage() {
@@ -31,37 +40,71 @@ fn print_usage() {
         "Usage: sepcheck40 <command> [options]
 
 Commands:
-  resilience [--format json|markdown]             Run real Soroban host SEP-40 oracle fault-injection suite
-  compare [--format json|markdown]                Compare safe vs vulnerable lending consumers on stale oracle feed
-  verify-feed <ticks.json> [--format json|markdown] Validate oracle price ticks (positivity, timestamps, TWAP)
+  resilience [--format json|markdown] [--out <file>]
+      Run real Soroban host SEP-40 oracle fault-injection suite
+  compare [--format json|markdown] [--out <file>]
+      Compare safe vs vulnerable lending consumers on stale oracle feed
+  verify-feed <ticks.json> [--format json|markdown|sarif] [--max-deviation-bps <N>] [--out <file>]
+      Validate oracle price ticks (positivity, timestamps, outlier spike detection, jitter, TWAP)
 "
     );
 }
 
-fn parse_format(args: &[String]) -> Result<&str, String> {
+fn parse_opts(args: &[String], allow_sarif: bool) -> Result<CliOpts<'_>, String> {
     let mut format = "json";
+    let mut out_path = None;
+    let mut max_deviation_bps = None;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             "--format" => {
                 if i + 1 >= args.len() {
-                    return Err("--format requires a value (json or markdown)".to_string());
+                    return Err("--format requires a value".to_string());
                 }
                 format = args[i + 1].as_str();
+                i += 2;
+            }
+            "--out" => {
+                if i + 1 >= args.len() {
+                    return Err("--out requires a file path".to_string());
+                }
+                out_path = Some(args[i + 1].as_str());
+                i += 2;
+            }
+            "--max-deviation-bps" => {
+                if i + 1 >= args.len() {
+                    return Err("--max-deviation-bps requires an integer value".to_string());
+                }
+                let bps = args[i + 1]
+                    .parse::<u32>()
+                    .map_err(|_| format!("invalid --max-deviation-bps '{}'", args[i + 1]))?;
+                max_deviation_bps = Some(bps);
                 i += 2;
             }
             other => return Err(format!("unexpected option: {other}")),
         }
     }
-    if format != "json" && format != "markdown" {
-        return Err(format!(
-            "unsupported format '{format}' (expected json or markdown)"
-        ));
+    let valid = format == "json" || format == "markdown" || (allow_sarif && format == "sarif");
+    if !valid {
+        return Err(format!("unsupported format '{format}'"));
     }
-    Ok(format)
+    Ok(CliOpts {
+        format,
+        out_path,
+        max_deviation_bps,
+    })
 }
 
-fn run_verify_feed(path: &Path, format: &str) -> Result<bool, String> {
+fn emit_output(content: &str, out_path: Option<&str>) -> Result<(), String> {
+    if let Some(p) = out_path {
+        fs::write(p, format!("{content}\n"))
+            .map_err(|e| format!("failed to write report to {p}: {e}"))?;
+    }
+    println!("{content}");
+    Ok(())
+}
+
+fn run_verify_feed(path: &Path, opts: &CliOpts<'_>) -> Result<bool, String> {
     let raw = fs::read_to_string(path)
         .map_err(|e| format!("failed to read feed file {}: {e}", path.display()))?;
     let inputs: Vec<TickInput> = serde_json::from_str(&raw)
@@ -89,11 +132,12 @@ fn run_verify_feed(path: &Path, format: &str) -> Result<bool, String> {
     let mut violations = Vec::new();
     let mut positive_ok = true;
     let mut monotonic_ok = true;
+    let mut outliers_filtered = 0usize;
+    let max_dev_ratio = opts.max_deviation_bps.map(|bps| (bps as f64) / 10_000.0);
+
     for (asset_name, series) in &by_asset {
-        let conf = ConformanceChecker::verify_price_series(
-            &Asset::Stellar(asset_name.clone()),
-            series,
-        );
+        let conf =
+            ConformanceChecker::verify_price_series(&Asset::Stellar(asset_name.clone()), series);
         for v in &conf.violations {
             let msg = v.to_string();
             if msg.contains("Zero or negative price") {
@@ -104,43 +148,85 @@ fn run_verify_feed(path: &Path, format: &str) -> Result<bool, String> {
             }
             violations.push(msg);
         }
+        if let Some(ratio) = max_dev_ratio {
+            let kept = OutlierFilter::filter_outliers(series, ratio);
+            let dropped = series.len().saturating_sub(kept.len());
+            if dropped > 0 {
+                outliers_filtered += dropped;
+                violations.push(format!(
+                    "asset {asset_name} had {dropped} outlier tick(s) exceeding {} bps deviation from median",
+                    opts.max_deviation_bps.unwrap_or(0)
+                ));
+            }
+        }
     }
 
+    let timestamps: Vec<u64> = price_data.iter().map(|p| p.timestamp).collect();
+    let jitter = JitterAnalyzer::calculate(&timestamps);
     let twap_price = TwapAggregator::compute_twap(&price_data);
-    let passed = positive_ok && monotonic_ok;
+    let passed = positive_ok && monotonic_ok && outliers_filtered == 0;
 
     let report = FeedAuditReport {
         source_path: path.display().to_string(),
         ticks_analyzed: price_data.len(),
         positive_prices_ok: positive_ok,
         monotonic_timestamps_ok: monotonic_ok,
+        outliers_filtered,
         twap_price,
+        jitter,
         violations,
     };
 
-    if format == "markdown" {
-        let status = if passed { "PASS" } else { "FAIL" };
-        println!(
-            "# SEP-40 Feed Audit: {}\n\n- **Status:** {}\n- **Ticks Analyzed:** {}\n- **Positive Prices:** {}\n- **Monotonic Timestamps:** {}\n- **TWAP:** {:?}\n- **Violations:** {}\n",
-            report.source_path,
-            status,
-            report.ticks_analyzed,
-            report.positive_prices_ok,
-            report.monotonic_timestamps_ok,
-            report.twap_price,
-            if report.violations.is_empty() {
-                "none".to_string()
-            } else {
-                report.violations.join("; ")
-            }
-        );
-    } else {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&report).unwrap_or_default()
-        );
-    }
+    let rendered = match opts.format {
+        "markdown" => {
+            let status = if passed { "PASS" } else { "FAIL" };
+            format!(
+                "# SEP-40 Feed Audit: {}\n\n- **Status:** {}\n- **Ticks Analyzed:** {}\n- **Positive Prices:** {}\n- **Monotonic Timestamps:** {}\n- **Outliers Filtered:** {}\n- **TWAP:** {:?}\n- **Violations:** {}\n",
+                report.source_path,
+                status,
+                report.ticks_analyzed,
+                report.positive_prices_ok,
+                report.monotonic_timestamps_ok,
+                report.outliers_filtered,
+                report.twap_price,
+                if report.violations.is_empty() {
+                    "none".to_string()
+                } else {
+                    report.violations.join("; ")
+                }
+            )
+        }
+        "sarif" => {
+            let results: Vec<serde_json::Value> = report
+                .violations
+                .iter()
+                .map(|v| {
+                    serde_json::json!({
+                        "ruleId": "SEP40-FEED-POLICY",
+                        "level": "error",
+                        "message": { "text": v }
+                    })
+                })
+                .collect();
+            let sarif = serde_json::json!({
+                "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json",
+                "version": "2.1.0",
+                "runs": [{
+                    "tool": {
+                        "driver": {
+                            "name": "sepcheck40",
+                            "version": env!("CARGO_PKG_VERSION")
+                        }
+                    },
+                    "results": results
+                }]
+            });
+            serde_json::to_string_pretty(&sarif).unwrap_or_default()
+        }
+        _ => serde_json::to_string_pretty(&report).unwrap_or_default(),
+    };
 
+    emit_output(&rendered, opts.out_path)?;
     Ok(passed)
 }
 
@@ -153,21 +239,22 @@ fn main() -> ExitCode {
 
     match args[0].as_str() {
         "resilience" => {
-            let format = match parse_format(&args[1..]) {
-                Ok(f) => f,
+            let opts = match parse_opts(&args[1..], false) {
+                Ok(o) => o,
                 Err(e) => {
                     eprintln!("error: {e}");
                     return ExitCode::from(2);
                 }
             };
             let report = SorobanOracleRunner::run_resilience_suite();
-            if format == "markdown" {
-                println!("{}", report.to_markdown());
+            let rendered = if opts.format == "markdown" {
+                report.to_markdown()
             } else {
-                println!(
-                    "{}",
-                    serde_json::to_string_pretty(&report).unwrap_or_default()
-                );
+                serde_json::to_string_pretty(&report).unwrap_or_default()
+            };
+            if let Err(e) = emit_output(&rendered, opts.out_path) {
+                eprintln!("error: {e}");
+                return ExitCode::from(2);
             }
             if report.all_passed() {
                 ExitCode::SUCCESS
@@ -176,21 +263,22 @@ fn main() -> ExitCode {
             }
         }
         "compare" => {
-            let format = match parse_format(&args[1..]) {
-                Ok(f) => f,
+            let opts = match parse_opts(&args[1..], false) {
+                Ok(o) => o,
                 Err(e) => {
                     eprintln!("error: {e}");
                     return ExitCode::from(2);
                 }
             };
             let report = SorobanOracleRunner::run_comparative_audit();
-            if format == "markdown" {
-                println!("{}", report.to_markdown());
+            let rendered = if opts.format == "markdown" {
+                report.to_markdown()
             } else {
-                println!(
-                    "{}",
-                    serde_json::to_string_pretty(&report).unwrap_or_default()
-                );
+                serde_json::to_string_pretty(&report).unwrap_or_default()
+            };
+            if let Err(e) = emit_output(&rendered, opts.out_path) {
+                eprintln!("error: {e}");
+                return ExitCode::from(2);
             }
             if report.divergence_proven {
                 ExitCode::SUCCESS
@@ -204,14 +292,14 @@ fn main() -> ExitCode {
                 return ExitCode::from(2);
             }
             let feed_path = Path::new(&args[1]);
-            let format = match parse_format(&args[2..]) {
-                Ok(f) => f,
+            let opts = match parse_opts(&args[2..], true) {
+                Ok(o) => o,
                 Err(e) => {
                     eprintln!("error: {e}");
                     return ExitCode::from(2);
                 }
             };
-            match run_verify_feed(feed_path, format) {
+            match run_verify_feed(feed_path, &opts) {
                 Ok(true) => ExitCode::SUCCESS,
                 Ok(false) => ExitCode::from(1),
                 Err(e) => {

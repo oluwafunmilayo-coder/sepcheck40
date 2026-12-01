@@ -62,3 +62,43 @@ fn cli_verify_feed_passes_fixture_and_catches_negative_price() {
     let bad_json: serde_json::Value = serde_json::from_slice(&bad_out.stdout).unwrap();
     assert_eq!(bad_json["positive_prices_ok"], false);
 }
+
+#[test]
+fn cli_verify_feed_outlier_policy_sarif_and_out_file() {
+    let bin = env!("CARGO_BIN_EXE_sepcheck40");
+    let spike_path = std::env::temp_dir().join("sepcheck40_spike_ticks.json");
+    let sarif_out = std::env::temp_dir().join("sepcheck40_spike_sarif.json");
+    let _ = fs::remove_file(&sarif_out);
+
+    fs::write(
+        &spike_path,
+        r#"[
+          {"asset":"XLM","price":1000000,"timestamp":1000},
+          {"asset":"XLM","price":1010000,"timestamp":1060},
+          {"asset":"XLM","price":5000000,"timestamp":1120}
+        ]"#,
+    )
+    .unwrap();
+
+    let out = Command::new(bin)
+        .args([
+            "verify-feed",
+            spike_path.to_str().unwrap(),
+            "--max-deviation-bps",
+            "1000",
+            "--format",
+            "sarif",
+            "--out",
+            sarif_out.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    let _ = fs::remove_file(&spike_path);
+
+    assert_eq!(out.status.code(), Some(1));
+    let sarif: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&sarif_out).unwrap()).unwrap();
+    let _ = fs::remove_file(&sarif_out);
+    assert_eq!(sarif["version"], "2.1.0");
+    assert_eq!(sarif["runs"][0]["results"].as_array().unwrap().len(), 1);
+}
