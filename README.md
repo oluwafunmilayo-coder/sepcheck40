@@ -24,13 +24,22 @@ cargo run -- resilience --format markdown
 # Compare safe vs vulnerable lending consumers on a stale quote
 cargo run -- compare --format json
 
-# Audit a JSON price tick feed
-cargo run -- verify-feed examples/fixtures/price_ticks.json --format markdown
+# Audit a JSON price tick feed with outlier deviation policy and SARIF output
+cargo run -- verify-feed examples/fixtures/price_ticks.json --max-deviation-bps 1000 --format sarif --out feed.sarif.json
+
+# Validate SEP-40 OracleMetadata JSON (resolution > 0, 0 < decimals <= 18)
+cargo run -- verify-metadata oracle-metadata.json --format markdown
 ```
 
 ## Verification
 
-Run the full unit, Soroban host, comparative audit, and E2E CLI test suite:
+Run the single-command reviewer verification script (unit tests, Soroban host resilience, comparative audit, and feed/metadata CLI checks):
+
+```bash
+./scripts/verify-all.sh
+```
+
+Or run Cargo directly:
 
 ```bash
 cargo test
