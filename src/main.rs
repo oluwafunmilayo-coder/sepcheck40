@@ -1,6 +1,6 @@
 use sepcheck40::{
-    Asset, ConformanceChecker, FeedJitterMetrics, JitterAnalyzer, OutlierFilter, PriceData,
-    SorobanOracleRunner, TwapAggregator,
+    Asset, ConformanceChecker, FeedJitterMetrics, JitterAnalyzer, OracleMetadata, OutlierFilter,
+    PriceData, SorobanOracleRunner, TwapAggregator,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -46,6 +46,8 @@ Commands:
       Compare safe vs vulnerable lending consumers on stale oracle feed
   verify-feed <ticks.json> [--format json|markdown|sarif] [--max-deviation-bps <N>] [--out <file>]
       Validate oracle price ticks (positivity, timestamps, outlier spike detection, jitter, TWAP)
+  verify-metadata <meta.json> [--format json|markdown|sarif] [--out <file>]
+      Validate SEP-40 OracleMetadata JSON (resolution > 0, 0 < decimals <= 18)
 "
     );
 }
@@ -306,6 +308,49 @@ fn main() -> ExitCode {
                     eprintln!("error: {e}");
                     ExitCode::from(2)
                 }
+            }
+        }
+        "verify-metadata" => {
+            if args.len() < 2 {
+                eprintln!("error: verify-metadata requires <meta.json>");
+                return ExitCode::from(2);
+            }
+            let meta_path = Path::new(&args[1]);
+            let opts = match parse_opts(&args[2..], true) {
+                Ok(o) => o,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return ExitCode::from(2);
+                }
+            };
+            let raw = match fs::read_to_string(meta_path) {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!("error: failed to read metadata file: {e}");
+                    return ExitCode::from(2);
+                }
+            };
+            let meta: OracleMetadata = match serde_json::from_str(&raw) {
+                Ok(m) => m,
+                Err(e) => {
+                    eprintln!("error: invalid OracleMetadata JSON: {e}");
+                    return ExitCode::from(2);
+                }
+            };
+            let report = ConformanceChecker::verify_metadata(&meta);
+            let rendered = match opts.format {
+                "markdown" => report.to_markdown_scorecard(),
+                "sarif" => report.to_sarif(),
+                _ => serde_json::to_string_pretty(&report).unwrap_or_default(),
+            };
+            if let Err(e) = emit_output(&rendered, opts.out_path) {
+                eprintln!("error: {e}");
+                return ExitCode::from(2);
+            }
+            if report.is_conformant() {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(1)
             }
         }
         other => {

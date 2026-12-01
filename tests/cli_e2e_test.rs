@@ -102,3 +102,37 @@ fn cli_verify_feed_outlier_policy_sarif_and_out_file() {
     assert_eq!(sarif["version"], "2.1.0");
     assert_eq!(sarif["runs"][0]["results"].as_array().unwrap().len(), 1);
 }
+
+#[test]
+fn cli_verify_metadata_passes_valid_and_rejects_zero_resolution() {
+    let bin = env!("CARGO_BIN_EXE_sepcheck40");
+    let ok_path = std::env::temp_dir().join("sepcheck40_meta_ok.json");
+    let bad_path = std::env::temp_dir().join("sepcheck40_meta_bad.json");
+
+    fs::write(
+        &ok_path,
+        r#"{"base":{"Stellar":"USD"},"decimals":14,"resolution":300,"assets":[{"Stellar":"XLM"}]}"#,
+    )
+    .unwrap();
+    let ok = Command::new(bin)
+        .args(["verify-metadata", ok_path.to_str().unwrap(), "--format", "markdown"])
+        .output()
+        .unwrap();
+    let _ = fs::remove_file(&ok_path);
+    assert!(ok.status.success());
+    assert!(String::from_utf8(ok.stdout).unwrap().contains("COMPLIANT"));
+
+    fs::write(
+        &bad_path,
+        r#"{"base":{"Stellar":"USD"},"decimals":99,"resolution":0,"assets":[]}"#,
+    )
+    .unwrap();
+    let bad = Command::new(bin)
+        .args(["verify-metadata", bad_path.to_str().unwrap(), "--format", "sarif"])
+        .output()
+        .unwrap();
+    let _ = fs::remove_file(&bad_path);
+    assert_eq!(bad.status.code(), Some(1));
+    let sarif: serde_json::Value = serde_json::from_slice(&bad.stdout).unwrap();
+    assert_eq!(sarif["runs"][0]["results"].as_array().unwrap().len(), 2);
+}
