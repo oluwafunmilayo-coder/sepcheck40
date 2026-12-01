@@ -40,6 +40,8 @@ fn print_usage() {
         "Usage: sepcheck40 <command> [options]
 
 Commands:
+  conformance [--format json|markdown] [--out <file>]
+      Run full 7-method SEP-40 interface conformance suite (base, assets, decimals, resolution, lastprice, price, prices)
   resilience [--format json|markdown] [--out <file>]
       Run real Soroban host SEP-40 oracle fault-injection suite
   compare [--format json|markdown] [--out <file>]
@@ -240,6 +242,30 @@ fn main() -> ExitCode {
     }
 
     match args[0].as_str() {
+        "conformance" => {
+            let opts = match parse_opts(&args[1..], false) {
+                Ok(o) => o,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return ExitCode::from(2);
+                }
+            };
+            let report = SorobanOracleRunner::run_sep40_interface_suite();
+            let rendered = if opts.format == "markdown" {
+                report.to_markdown()
+            } else {
+                serde_json::to_string_pretty(&report).unwrap_or_default()
+            };
+            if let Err(e) = emit_output(&rendered, opts.out_path) {
+                eprintln!("error: {e}");
+                return ExitCode::from(2);
+            }
+            if report.all_passed() {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(1)
+            }
+        }
         "resilience" => {
             let opts = match parse_opts(&args[1..], false) {
                 Ok(o) => o,

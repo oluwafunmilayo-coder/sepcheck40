@@ -136,3 +136,21 @@ fn cli_verify_metadata_passes_valid_and_rejects_zero_resolution() {
     let sarif: serde_json::Value = serde_json::from_slice(&bad.stdout).unwrap();
     assert_eq!(sarif["runs"][0]["results"].as_array().unwrap().len(), 2);
 }
+
+#[test]
+fn cli_conformance_verifies_all_seven_sep40_methods() {
+    let bin = env!("CARGO_BIN_EXE_sepcheck40");
+    let out = Command::new(bin)
+        .args(["conformance", "--format", "json"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let outcomes = json["outcomes"].as_array().unwrap();
+    assert_eq!(outcomes.len(), 7);
+    assert!(outcomes.iter().all(|o| o["passed"] == true));
+}

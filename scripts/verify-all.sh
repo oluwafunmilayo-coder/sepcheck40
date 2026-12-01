@@ -10,13 +10,16 @@ echo "1/4 Running full sepcheck40 Rust & E2E test suite..."
 cargo test -j 2
 rm -rf test_snapshots
 
-echo "2/4 Running live Soroban host oracle resilience suite..."
+echo "2/5 Running full 7-method SEP-40 interface conformance suite..."
+cargo run -q -- conformance --format markdown >/dev/null
+
+echo "3/5 Running live Soroban host oracle resilience suite..."
 cargo run -q -- resilience --format markdown >/dev/null
 
-echo "3/4 Running comparative safe vs vulnerable lending consumer audit..."
+echo "4/5 Running comparative safe vs vulnerable lending consumer audit..."
 cargo run -q -- compare --format json >/dev/null
 
-echo "4/4 Auditing sample price feed and oracle metadata..."
+echo "5/5 Auditing sample price feed and oracle metadata..."
 cargo run -q -- verify-feed examples/fixtures/price_ticks.json --format markdown >/dev/null
 META_TMP="$(mktemp -t sepcheck40-meta-XXXXXX.json)"
 trap 'rm -f "$META_TMP"' EXIT

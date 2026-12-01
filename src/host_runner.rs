@@ -139,4 +139,99 @@ impl SorobanOracleRunner {
             divergence_proven: safe_blocked && vuln_exploited,
         }
     }
+
+    /// Verify all 7 official SEP-40 interface methods (`base`, `assets`, `decimals`, `resolution`,
+    /// `lastprice`, `price`, `prices`) against a real deployed `Sep40OracleContract` inside `soroban_sdk::Env`.
+    pub fn run_sep40_interface_suite() -> OracleResilienceReport {
+        let env = Env::default();
+        env.ledger().with_mut(|l| l.timestamp = 1_700_000_900);
+
+        let oracle_id = env.register(Sep40OracleContract, ());
+        let oracle = Sep40OracleContractClient::new(&env, &oracle_id);
+        oracle.init(&14, &300);
+
+        let xlm = symbol_short!("XLM");
+        let usdc = symbol_short!("USDC");
+        oracle.set_price(&xlm, &110_000_000_000_000, &1_700_000_000);
+        oracle.set_price(&xlm, &115_000_000_000_000, &1_700_000_300);
+        oracle.set_price(&xlm, &120_000_000_000_000, &1_700_000_600);
+        oracle.set_price(&usdc, &100_000_000_000_000, &1_700_000_600);
+
+        let mut outcomes = Vec::new();
+
+        // 1. base()
+        let base_ok = oracle.base() == symbol_short!("USD");
+        outcomes.push(OracleResilienceOutcome {
+            scenario: "sep40_base".to_string(),
+            passed: base_ok,
+            detail: "base() returns configured quote currency symbol (USD)".to_string(),
+        });
+
+        // 2. assets()
+        let listed = oracle.assets();
+        let assets_ok = listed.len() == 2 && listed.contains(&xlm) && listed.contains(&usdc);
+        outcomes.push(OracleResilienceOutcome {
+            scenario: "sep40_assets".to_string(),
+            passed: assets_ok,
+            detail: "assets() enumerates all quoted assets (XLM, USDC)".to_string(),
+        });
+
+        // 3. decimals()
+        let dec_ok = oracle.decimals() == 14;
+        outcomes.push(OracleResilienceOutcome {
+            scenario: "sep40_decimals".to_string(),
+            passed: dec_ok,
+            detail: "decimals() returns configured precision (14)".to_string(),
+        });
+
+        // 4. resolution()
+        let res_ok = oracle.resolution() == 300;
+        outcomes.push(OracleResilienceOutcome {
+            scenario: "sep40_resolution".to_string(),
+            passed: res_ok,
+            detail: "resolution() returns update cadence in seconds (300)".to_string(),
+        });
+
+        // 5. lastprice(asset)
+        let last = oracle.lastprice(&xlm);
+        let last_ok = last
+            .as_ref()
+            .map(|p| p.price == 120_000_000_000_000 && p.timestamp == 1_700_000_600)
+            .unwrap_or(false);
+        outcomes.push(OracleResilienceOutcome {
+            scenario: "sep40_lastprice".to_string(),
+            passed: last_ok,
+            detail: "lastprice(XLM) returns latest recorded quote and timestamp".to_string(),
+        });
+
+        // 6. price(asset, timestamp)
+        let hist = oracle.price(&xlm, &1_700_000_450);
+        let price_ok = hist
+            .as_ref()
+            .map(|p| p.price == 115_000_000_000_000 && p.timestamp == 1_700_000_300)
+            .unwrap_or(false);
+        outcomes.push(OracleResilienceOutcome {
+            scenario: "sep40_price_at_timestamp".to_string(),
+            passed: price_ok,
+            detail: "price(XLM, ts) returns latest observation at or before requested timestamp".to_string(),
+        });
+
+        // 7. prices(asset, records)
+        let series = oracle.prices(&xlm, &2);
+        let prices_ok = series
+            .as_ref()
+            .map(|v| {
+                v.len() == 2
+                    && v.get(0).map(|p| p.timestamp) == Some(1_700_000_600)
+                    && v.get(1).map(|p| p.timestamp) == Some(1_700_000_300)
+            })
+            .unwrap_or(false);
+        outcomes.push(OracleResilienceOutcome {
+            scenario: "sep40_prices_window".to_string(),
+            passed: prices_ok,
+            detail: "prices(XLM, 2) returns reverse-chronological historical ticks bounded by records".to_string(),
+        });
+
+        OracleResilienceReport { outcomes }
+    }
 }

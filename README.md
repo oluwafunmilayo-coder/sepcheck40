@@ -8,6 +8,7 @@ Stellar Ecosystem Proposal 40 (SEP-0040) standardizes oracle contract interfaces
 
 `sepcheck40` deploys real Soroban contracts inside `soroban-sdk` (`29.0.1`) and provides a runnable CLI to verify oracle fault resilience and price feed sanity:
 
+- **Complete 7-Method SEP-40 Interface Conformance (`conformance`)**: Deploys `Sep40OracleContract` inside `soroban_sdk::Env` and verifies all 7 official SEP-40 methods: `base`, `assets`, `decimals`, `resolution`, `lastprice`, `price(asset, timestamp)`, and `prices(asset, records)`.
 - **Real Soroban Host Resilience Suite (`resilience`)**: Deploys `Sep40OracleContract` and `LendingConsumerContract` in `soroban_sdk::Env`, verifying healthy LTV computation and safe rejection under stale timestamp, zero price, and missing quote faults.
 - **Comparative Safe vs. Vulnerable Consumer Audit (`compare`)**: Runs both `LendingConsumerContract` (safe) and `VulnerableLendingConsumer` (unsafe) against the same stale oracle feed, proving falsifiable divergence.
 - **Offline Price Feed Auditor (`verify-feed`)**: Validates JSON price tick feeds for positive prices, timestamp monotonicity, and TWAP aggregation.
@@ -18,6 +19,9 @@ Stellar Ecosystem Proposal 40 (SEP-0040) standardizes oracle contract interfaces
 Requires Rust 1.85+ (`soroban-sdk 29.0.1`).
 
 ```bash
+# Run full 7-method SEP-40 interface conformance suite (base, assets, decimals, resolution, lastprice, price, prices)
+cargo run -- conformance --format markdown
+
 # Run real Soroban host oracle fault-injection suite
 cargo run -- resilience --format markdown
 
