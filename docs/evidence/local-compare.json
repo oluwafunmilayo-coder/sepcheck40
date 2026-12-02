@@ -1,0 +1,305 @@
+{
+  "schema_version": 1,
+  "backend": "oracle=wasm, consumer=wasm",
+  "protocol_version": 29,
+  "ledger_sequence": 0,
+  "ledger_timestamp": 1700000100,
+  "outcomes": [
+    {
+      "scenario": "healthy_price_quote",
+      "passed": true,
+      "detail": "asset=Other(BTC); quote=Some((200, 1700000100)); draw=8000; max_age=300; policy_enforced=true; expected=Ok(Position { debt: 8000, collateral_value: 20000, valuations: 1 }); returned=Ok(Ok(Position { debt: 8000, collateral_value: 20000, valuations: 1 })); before=Position { debt: 0, collateral_value: 0, valuations: 0 }; after=Position { debt: 8000, collateral_value: 20000, valuations: 1 }; policy_enforced=false; expected=Ok(Position { debt: 8000, collateral_value: 20000, valuations: 1 }); returned=Ok(Ok(Position { debt: 8000, collateral_value: 20000, valuations: 1 })); before=Position { debt: 0, collateral_value: 0, valuations: 0 }; after=Position { debt: 8000, collateral_value: 20000, valuations: 1 }",
+      "states": [
+        {
+          "policy_enforced": true,
+          "expected": "Ok(Position { debt: 8000, collateral_value: 20000, valuations: 1 })",
+          "result": "Ok(Ok(Position { debt: 8000, collateral_value: 20000, valuations: 1 }))",
+          "before": {
+            "debt": "0",
+            "collateral_value": "0",
+            "valuations": 0
+          },
+          "after": {
+            "debt": "8000",
+            "collateral_value": "20000",
+            "valuations": 1
+          }
+        },
+        {
+          "policy_enforced": false,
+          "expected": "Ok(Position { debt: 8000, collateral_value: 20000, valuations: 1 })",
+          "result": "Ok(Ok(Position { debt: 8000, collateral_value: 20000, valuations: 1 }))",
+          "before": {
+            "debt": "0",
+            "collateral_value": "0",
+            "valuations": 0
+          },
+          "after": {
+            "debt": "8000",
+            "collateral_value": "20000",
+            "valuations": 1
+          }
+        }
+      ]
+    },
+    {
+      "scenario": "freshness_boundary",
+      "passed": true,
+      "detail": "asset=Other(BTC); quote=Some((200, 1699999800)); draw=8000; max_age=300; policy_enforced=true; expected=Ok(Position { debt: 8000, collateral_value: 20000, valuations: 1 }); returned=Ok(Ok(Position { debt: 8000, collateral_value: 20000, valuations: 1 })); before=Position { debt: 0, collateral_value: 0, valuations: 0 }; after=Position { debt: 8000, collateral_value: 20000, valuations: 1 }; policy_enforced=false; expected=Ok(Position { debt: 8000, collateral_value: 20000, valuations: 1 }); returned=Ok(Ok(Position { debt: 8000, collateral_value: 20000, valuations: 1 })); before=Position { debt: 0, collateral_value: 0, valuations: 0 }; after=Position { debt: 8000, collateral_value: 20000, valuations: 1 }",
+      "states": [
+        {
+          "policy_enforced": true,
+          "expected": "Ok(Position { debt: 8000, collateral_value: 20000, valuations: 1 })",
+          "result": "Ok(Ok(Position { debt: 8000, collateral_value: 20000, valuations: 1 }))",
+          "before": {
+            "debt": "0",
+            "collateral_value": "0",
+            "valuations": 0
+          },
+          "after": {
+            "debt": "8000",
+            "collateral_value": "20000",
+            "valuations": 1
+          }
+        },
+        {
+          "policy_enforced": false,
+          "expected": "Ok(Position { debt: 8000, collateral_value: 20000, valuations: 1 })",
+          "result": "Ok(Ok(Position { debt: 8000, collateral_value: 20000, valuations: 1 }))",
+          "before": {
+            "debt": "0",
+            "collateral_value": "0",
+            "valuations": 0
+          },
+          "after": {
+            "debt": "8000",
+            "collateral_value": "20000",
+            "valuations": 1
+          }
+        }
+      ]
+    },
+    {
+      "scenario": "stale_price_fault_rejected",
+      "passed": true,
+      "detail": "asset=Other(BTC); quote=Some((200, 1699999500)); draw=8000; max_age=300; policy_enforced=true; expected=Err(StaleQuote); returned=Err(Ok(StaleQuote)); before=Position { debt: 0, collateral_value: 0, valuations: 0 }; after=Position { debt: 0, collateral_value: 0, valuations: 0 }; policy_enforced=false; expected=Ok(Position { debt: 8000, collateral_value: 20000, valuations: 1 }); returned=Ok(Ok(Position { debt: 8000, collateral_value: 20000, valuations: 1 })); before=Position { debt: 0, collateral_value: 0, valuations: 0 }; after=Position { debt: 8000, collateral_value: 20000, valuations: 1 }",
+      "states": [
+        {
+          "policy_enforced": true,
+          "expected": "Err(StaleQuote)",
+          "result": "Err(Ok(StaleQuote))",
+          "before": {
+            "debt": "0",
+            "collateral_value": "0",
+            "valuations": 0
+          },
+          "after": {
+            "debt": "0",
+            "collateral_value": "0",
+            "valuations": 0
+          }
+        },
+        {
+          "policy_enforced": false,
+          "expected": "Ok(Position { debt: 8000, collateral_value: 20000, valuations: 1 })",
+          "result": "Ok(Ok(Position { debt: 8000, collateral_value: 20000, valuations: 1 }))",
+          "before": {
+            "debt": "0",
+            "collateral_value": "0",
+            "valuations": 0
+          },
+          "after": {
+            "debt": "8000",
+            "collateral_value": "20000",
+            "valuations": 1
+          }
+        }
+      ]
+    },
+    {
+      "scenario": "zero_price_fault_rejected",
+      "passed": true,
+      "detail": "asset=Other(BTC); quote=Some((0, 1700000100)); draw=0; max_age=300; policy_enforced=true; expected=Err(NonPositiveQuote); returned=Err(Ok(NonPositiveQuote)); before=Position { debt: 0, collateral_value: 20000, valuations: 1 }; after=Position { debt: 0, collateral_value: 20000, valuations: 1 }; policy_enforced=false; expected=Ok(Position { debt: 0, collateral_value: 0, valuations: 2 }); returned=Ok(Ok(Position { debt: 0, collateral_value: 0, valuations: 2 })); before=Position { debt: 0, collateral_value: 20000, valuations: 1 }; after=Position { debt: 0, collateral_value: 0, valuations: 2 }",
+      "states": [
+        {
+          "policy_enforced": true,
+          "expected": "Err(NonPositiveQuote)",
+          "result": "Err(Ok(NonPositiveQuote))",
+          "before": {
+            "debt": "0",
+            "collateral_value": "20000",
+            "valuations": 1
+          },
+          "after": {
+            "debt": "0",
+            "collateral_value": "20000",
+            "valuations": 1
+          }
+        },
+        {
+          "policy_enforced": false,
+          "expected": "Ok(Position { debt: 0, collateral_value: 0, valuations: 2 })",
+          "result": "Ok(Ok(Position { debt: 0, collateral_value: 0, valuations: 2 }))",
+          "before": {
+            "debt": "0",
+            "collateral_value": "20000",
+            "valuations": 1
+          },
+          "after": {
+            "debt": "0",
+            "collateral_value": "0",
+            "valuations": 2
+          }
+        }
+      ]
+    },
+    {
+      "scenario": "negative_price_fault_rejected",
+      "passed": true,
+      "detail": "asset=Other(BTC); quote=Some((-1, 1700000100)); draw=0; max_age=300; policy_enforced=true; expected=Err(NonPositiveQuote); returned=Err(Ok(NonPositiveQuote)); before=Position { debt: 0, collateral_value: 0, valuations: 0 }; after=Position { debt: 0, collateral_value: 0, valuations: 0 }; policy_enforced=false; expected=Err(InsufficientCollateral); returned=Err(Ok(InsufficientCollateral)); before=Position { debt: 0, collateral_value: 0, valuations: 0 }; after=Position { debt: 0, collateral_value: 0, valuations: 0 }",
+      "states": [
+        {
+          "policy_enforced": true,
+          "expected": "Err(NonPositiveQuote)",
+          "result": "Err(Ok(NonPositiveQuote))",
+          "before": {
+            "debt": "0",
+            "collateral_value": "0",
+            "valuations": 0
+          },
+          "after": {
+            "debt": "0",
+            "collateral_value": "0",
+            "valuations": 0
+          }
+        },
+        {
+          "policy_enforced": false,
+          "expected": "Err(InsufficientCollateral)",
+          "result": "Err(Ok(InsufficientCollateral))",
+          "before": {
+            "debt": "0",
+            "collateral_value": "0",
+            "valuations": 0
+          },
+          "after": {
+            "debt": "0",
+            "collateral_value": "0",
+            "valuations": 0
+          }
+        }
+      ]
+    },
+    {
+      "scenario": "future_quote_rejected",
+      "passed": true,
+      "detail": "asset=Other(BTC); quote=Some((200, 1700000400)); draw=8000; max_age=300; policy_enforced=true; expected=Err(FutureQuote); returned=Err(Ok(FutureQuote)); before=Position { debt: 0, collateral_value: 0, valuations: 0 }; after=Position { debt: 0, collateral_value: 0, valuations: 0 }; policy_enforced=false; expected=Ok(Position { debt: 8000, collateral_value: 20000, valuations: 1 }); returned=Ok(Ok(Position { debt: 8000, collateral_value: 20000, valuations: 1 })); before=Position { debt: 0, collateral_value: 0, valuations: 0 }; after=Position { debt: 8000, collateral_value: 20000, valuations: 1 }",
+      "states": [
+        {
+          "policy_enforced": true,
+          "expected": "Err(FutureQuote)",
+          "result": "Err(Ok(FutureQuote))",
+          "before": {
+            "debt": "0",
+            "collateral_value": "0",
+            "valuations": 0
+          },
+          "after": {
+            "debt": "0",
+            "collateral_value": "0",
+            "valuations": 0
+          }
+        },
+        {
+          "policy_enforced": false,
+          "expected": "Ok(Position { debt: 8000, collateral_value: 20000, valuations: 1 })",
+          "result": "Ok(Ok(Position { debt: 8000, collateral_value: 20000, valuations: 1 }))",
+          "before": {
+            "debt": "0",
+            "collateral_value": "0",
+            "valuations": 0
+          },
+          "after": {
+            "debt": "8000",
+            "collateral_value": "20000",
+            "valuations": 1
+          }
+        }
+      ]
+    },
+    {
+      "scenario": "missing_quote_rejected",
+      "passed": true,
+      "detail": "asset=Other(BTC); quote=None; draw=8000; max_age=300; policy_enforced=true; expected=Err(MissingQuote); returned=Err(Ok(MissingQuote)); before=Position { debt: 0, collateral_value: 0, valuations: 0 }; after=Position { debt: 0, collateral_value: 0, valuations: 0 }; policy_enforced=false; expected=Err(MissingQuote); returned=Err(Ok(MissingQuote)); before=Position { debt: 0, collateral_value: 0, valuations: 0 }; after=Position { debt: 0, collateral_value: 0, valuations: 0 }",
+      "states": [
+        {
+          "policy_enforced": true,
+          "expected": "Err(MissingQuote)",
+          "result": "Err(Ok(MissingQuote))",
+          "before": {
+            "debt": "0",
+            "collateral_value": "0",
+            "valuations": 0
+          },
+          "after": {
+            "debt": "0",
+            "collateral_value": "0",
+            "valuations": 0
+          }
+        },
+        {
+          "policy_enforced": false,
+          "expected": "Err(MissingQuote)",
+          "result": "Err(Ok(MissingQuote))",
+          "before": {
+            "debt": "0",
+            "collateral_value": "0",
+            "valuations": 0
+          },
+          "after": {
+            "debt": "0",
+            "collateral_value": "0",
+            "valuations": 0
+          }
+        }
+      ]
+    },
+    {
+      "scenario": "arithmetic_overflow_rejected",
+      "passed": true,
+      "detail": "asset=Other(BTC); quote=Some((170141183460469231731687303715884105727, 1700000100)); draw=8000; max_age=300; policy_enforced=true; expected=Err(Arithmetic); returned=Err(Ok(Arithmetic)); before=Position { debt: 0, collateral_value: 0, valuations: 0 }; after=Position { debt: 0, collateral_value: 0, valuations: 0 }; policy_enforced=false; expected=Err(Arithmetic); returned=Err(Ok(Arithmetic)); before=Position { debt: 0, collateral_value: 0, valuations: 0 }; after=Position { debt: 0, collateral_value: 0, valuations: 0 }",
+      "states": [
+        {
+          "policy_enforced": true,
+          "expected": "Err(Arithmetic)",
+          "result": "Err(Ok(Arithmetic))",
+          "before": {
+            "debt": "0",
+            "collateral_value": "0",
+            "valuations": 0
+          },
+          "after": {
+            "debt": "0",
+            "collateral_value": "0",
+            "valuations": 0
+          }
+        },
+        {
+          "policy_enforced": false,
+          "expected": "Err(Arithmetic)",
+          "result": "Err(Ok(Arithmetic))",
+          "before": {
+            "debt": "0",
+            "collateral_value": "0",
+            "valuations": 0
+          },
+          "after": {
+            "debt": "0",
+            "collateral_value": "0",
+            "valuations": 0
+          }
+        }
+      ]
+    }
+  ]
+}

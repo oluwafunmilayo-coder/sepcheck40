@@ -6,17 +6,19 @@ pub mod metrics;
 pub mod normalizer;
 pub mod outlier;
 pub mod parity;
+pub mod snapshot_case;
 pub mod twap;
 pub mod types;
 
 pub use conformance::{ConformanceChecker, ConformanceReport, ConformanceViolation};
 pub use fault_injector::FaultInjector;
 pub use host_oracle::{
-    LendingConsumerContract, LendingConsumerContractClient, Sep40OracleContract,
-    Sep40OracleContractClient, VulnerableLendingConsumer, VulnerableLendingConsumerClient,
+    BorrowError, HostAsset, HostPriceData, LendingConsumerContract, LendingConsumerContractClient,
+    Position, PriceFeedClient, Sep40OracleContract, Sep40OracleContractClient,
 };
 pub use host_runner::{
-    ComparativeAuditReport, OracleResilienceOutcome, OracleResilienceReport, SorobanOracleRunner,
+    run_contract_probes, ContractProbe, OracleResilienceOutcome, OracleResilienceReport,
+    SorobanOracleRunner,
 };
 pub use metrics::{FeedJitterMetrics, JitterAnalyzer};
 pub use normalizer::{DecimalNormalizer, NormalizationError};

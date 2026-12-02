@@ -9,9 +9,13 @@ fn cli_resilience_subcommand_json_and_markdown() {
         .args(["resilience", "--format", "json"])
         .output()
         .unwrap();
-    assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(json["outcomes"].as_array().unwrap().len(), 4);
+    assert_eq!(json["outcomes"].as_array().unwrap().len(), 8);
 
     let md = Command::new(bin)
         .args(["resilience", "--format", "markdown"])
@@ -19,7 +23,7 @@ fn cli_resilience_subcommand_json_and_markdown() {
         .unwrap();
     assert!(md.status.success());
     let text = String::from_utf8(md.stdout).unwrap();
-    assert!(text.contains("# SEP-40 Oracle Resilience Report"));
+    assert!(text.contains("# Soroban host verification"));
     assert!(text.contains("**Status:** PASS"));
 }
 
@@ -27,25 +31,55 @@ fn cli_resilience_subcommand_json_and_markdown() {
 fn cli_compare_proves_safe_vs_vulnerable_divergence() {
     let bin = env!("CARGO_BIN_EXE_sepcheck40");
     let out = Command::new(bin).args(["compare"]).output().unwrap();
-    assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(json["safe_consumer_blocked_stale"], true);
-    assert_eq!(json["vulnerable_consumer_exploited"], true);
-    assert_eq!(json["divergence_proven"], true);
+    let outcomes = json["outcomes"].as_array().unwrap();
+    assert_eq!(outcomes.len(), 8);
+    let stale = outcomes
+        .iter()
+        .find(|item| item["scenario"] == "stale_price_fault_rejected")
+        .unwrap();
+    let detail = stale["detail"].as_str().unwrap();
+    assert!(
+        detail.contains("Err(Ok(StaleQuote))") && detail.contains("after=Position { debt: 8000")
+    );
 }
 
 #[test]
 fn cli_verify_feed_passes_fixture_and_catches_negative_price() {
     let bin = env!("CARGO_BIN_EXE_sepcheck40");
-    let fixture = concat!(env!("CARGO_MANIFEST_DIR"), "/examples/fixtures/price_ticks.json");
+    let fixture = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/examples/fixtures/price_ticks.json"
+    );
     let out = Command::new(bin)
         .args(["verify-feed", fixture, "--format", "json"])
         .output()
         .unwrap();
-    assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(json["ticks_analyzed"], 3);
+    assert_eq!(json["ticks_analyzed"], 6);
     assert_eq!(json["positive_prices_ok"], true);
+    assert_eq!(json["series"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        json["series"][0]["input_rows"],
+        serde_json::json!([1, 3, 5])
+    );
+    assert_eq!(json["series"][0]["twap_price"], "10001666");
+    assert_eq!(json["series"][0]["jitter"]["mean_interval_seconds"], 450.0);
+    assert_eq!(
+        json["series"][1]["input_rows"],
+        serde_json::json!([2, 4, 6])
+    );
+    assert_eq!(json["series"][1]["twap_price"], "1262500");
 
     let bad_path = std::env::temp_dir().join("sepcheck40_bad_ticks.json");
     fs::write(
@@ -111,24 +145,34 @@ fn cli_verify_metadata_passes_valid_and_rejects_zero_resolution() {
 
     fs::write(
         &ok_path,
-        r#"{"base":{"Stellar":"USD"},"decimals":14,"resolution":300,"assets":[{"Stellar":"XLM"}]}"#,
+        r#"{"base":{"Other":"USD"},"decimals":14,"resolution":300,"assets":[{"Other":"XLM"}]}"#,
     )
     .unwrap();
     let ok = Command::new(bin)
-        .args(["verify-metadata", ok_path.to_str().unwrap(), "--format", "markdown"])
+        .args([
+            "verify-metadata",
+            ok_path.to_str().unwrap(),
+            "--format",
+            "markdown",
+        ])
         .output()
         .unwrap();
     let _ = fs::remove_file(&ok_path);
     assert!(ok.status.success());
-    assert!(String::from_utf8(ok.stdout).unwrap().contains("COMPLIANT"));
+    assert!(String::from_utf8(ok.stdout).unwrap().contains("**PASS**"));
 
     fs::write(
         &bad_path,
-        r#"{"base":{"Stellar":"USD"},"decimals":99,"resolution":0,"assets":[]}"#,
+        r#"{"base":{"Other":"USD"},"decimals":99,"resolution":0,"assets":[{"Stellar":"XLM"}]}"#,
     )
     .unwrap();
     let bad = Command::new(bin)
-        .args(["verify-metadata", bad_path.to_str().unwrap(), "--format", "sarif"])
+        .args([
+            "verify-metadata",
+            bad_path.to_str().unwrap(),
+            "--format",
+            "sarif",
+        ])
         .output()
         .unwrap();
     let _ = fs::remove_file(&bad_path);
@@ -151,6 +195,6 @@ fn cli_conformance_verifies_all_seven_sep40_methods() {
     );
     let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     let outcomes = json["outcomes"].as_array().unwrap();
-    assert_eq!(outcomes.len(), 7);
+    assert_eq!(outcomes.len(), 19);
     assert!(outcomes.iter().all(|o| o["passed"] == true));
 }

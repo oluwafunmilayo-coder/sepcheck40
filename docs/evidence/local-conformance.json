@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "backend": "local-wasm",
+  "protocol_version": 29,
+  "ledger_sequence": 0,
+  "ledger_timestamp": 1700000100,
+  "outcomes": [
+    {
+      "scenario": "base",
+      "passed": true,
+      "detail": "call Symbol(base)Vec(), expected Ok(Vec(Some(ScVec(VecM([Symbol(ScSymbol(StringM(Other))), Symbol(ScSymbol(StringM(USD)))]))))), observed Vec(Some(ScVec(VecM([Symbol(ScSymbol(StringM(Other))), Symbol(ScSymbol(StringM(USD)))]))))"
+    },
+    {
+      "scenario": "assets",
+      "passed": true,
+      "detail": "call Symbol(assets)Vec(), expected Ok(Vec(Some(ScVec(VecM([Vec(Some(ScVec(VecM([Symbol(ScSymbol(StringM(Other))), Symbol(ScSymbol(StringM(BTC)))])))), Vec(Some(ScVec(VecM([Symbol(ScSymbol(StringM(Stellar))), Address(Contract(ContractId(Hash(d7928b72c2703ccfeaf7eb9ff4ef4d504a55a8b979fc9b450ea2c842b4d1ce61))))])))), Vec(Some(ScVec(VecM([Symbol(ScSymbol(StringM(Other))), Symbol(ScSymbol(StringM(EMPTY)))]))))]))))), observed Vec(Some(ScVec(VecM([Vec(Some(ScVec(VecM([Symbol(ScSymbol(StringM(Other))), Symbol(ScSymbol(StringM(BTC)))])))), Vec(Some(ScVec(VecM([Symbol(ScSymbol(StringM(Stellar))), Address(Contract(ContractId(Hash(d7928b72c2703ccfeaf7eb9ff4ef4d504a55a8b979fc9b450ea2c842b4d1ce61))))])))), Vec(Some(ScVec(VecM([Symbol(ScSymbol(StringM(Other))), Symbol(ScSymbol(StringM(EMPTY)))]))))]))))"
+    },
+    {
+      "scenario": "decimals",
+      "passed": true,
+      "detail": "call Symbol(decimals)Vec(), expected Ok(U32(2)), observed U32(2)"
+    },
+    {
+      "scenario": "resolution",
+      "passed": true,
+      "detail": "call Symbol(resolution)Vec(), expected Ok(U32(300)), observed U32(300)"
+    },
+    {
+      "scenario": "lastprice_other",
+      "passed": true,
+      "detail": "call Symbol(lastprice)Vec(Ok(Vec(obj#183))), expected Ok(Map(Some(ScMap(VecM([ScMapEntry { key: Symbol(ScSymbol(StringM(price))), val: I128(Int128Parts { hi: 0, lo: 200 }) }, ScMapEntry { key: Symbol(ScSymbol(StringM(timestamp))), val: U64(1700000100) }]))))), observed Map(Some(ScMap(VecM([ScMapEntry { key: Symbol(ScSymbol(StringM(price))), val: I128(Int128Parts { hi: 0, lo: 200 }) }, ScMapEntry { key: Symbol(ScSymbol(StringM(timestamp))), val: U64(1700000100) }]))))"
+    },
+    {
+      "scenario": "lastprice_stellar",
+      "passed": true,
+      "detail": "call Symbol(lastprice)Vec(Ok(Vec(obj#189))), expected Ok(Map(Some(ScMap(VecM([ScMapEntry { key: Symbol(ScSymbol(StringM(price))), val: I128(Int128Parts { hi: 0, lo: 1000 }) }, ScMapEntry { key: Symbol(ScSymbol(StringM(timestamp))), val: U64(1700000100) }]))))), observed Map(Some(ScMap(VecM([ScMapEntry { key: Symbol(ScSymbol(StringM(price))), val: I128(Int128Parts { hi: 0, lo: 1000 }) }, ScMapEntry { key: Symbol(ScSymbol(StringM(timestamp))), val: U64(1700000100) }]))))"
+    },
+    {
+      "scenario": "price_stellar",
+      "passed": true,
+      "detail": "call Symbol(price)Vec(Ok(Vec(obj#195)), Ok(U64(1700000100))), expected Ok(Map(Some(ScMap(VecM([ScMapEntry { key: Symbol(ScSymbol(StringM(price))), val: I128(Int128Parts { hi: 0, lo: 1000 }) }, ScMapEntry { key: Symbol(ScSymbol(StringM(timestamp))), val: U64(1700000100) }]))))), observed Map(Some(ScMap(VecM([ScMapEntry { key: Symbol(ScSymbol(StringM(price))), val: I128(Int128Parts { hi: 0, lo: 1000 }) }, ScMapEntry { key: Symbol(ScSymbol(StringM(timestamp))), val: U64(1700000100) }]))))"
+    },
+    {
+      "scenario": "prices_stellar",
+      "passed": true,
+      "detail": "call Symbol(prices)Vec(Ok(Vec(obj#201)), Ok(U32(1))), expected Ok(Vec(Some(ScVec(VecM([Map(Some(ScMap(VecM([ScMapEntry { key: Symbol(ScSymbol(StringM(price))), val: I128(Int128Parts { hi: 0, lo: 1000 }) }, ScMapEntry { key: Symbol(ScSymbol(StringM(timestamp))), val: U64(1700000100) }]))))]))))), observed Vec(Some(ScVec(VecM([Map(Some(ScMap(VecM([ScMapEntry { key: Symbol(ScSymbol(StringM(price))), val: I128(Int128Parts { hi: 0, lo: 1000 }) }, ScMapEntry { key: Symbol(ScSymbol(StringM(timestamp))), val: U64(1700000100) }]))))]))))"
+    },
+    {
+      "scenario": "price_exact",
+      "passed": true,
+      "detail": "call Symbol(price)Vec(Ok(Vec(obj#209)), Ok(U64(1699999800))), expected Ok(Map(Some(ScMap(VecM([ScMapEntry { key: Symbol(ScSymbol(StringM(price))), val: I128(Int128Parts { hi: 0, lo: 175 }) }, ScMapEntry { key: Symbol(ScSymbol(StringM(timestamp))), val: U64(1699999800) }]))))), observed Map(Some(ScMap(VecM([ScMapEntry { key: Symbol(ScSymbol(StringM(price))), val: I128(Int128Parts { hi: 0, lo: 175 }) }, ScMapEntry { key: Symbol(ScSymbol(StringM(timestamp))), val: U64(1699999800) }]))))"
+    },
+    {
+      "scenario": "price_inside_bucket",
+      "passed": true,
+      "detail": "call Symbol(price)Vec(Ok(Vec(obj#215)), Ok(U64(1700000099))), expected Ok(Map(Some(ScMap(VecM([ScMapEntry { key: Symbol(ScSymbol(StringM(price))), val: I128(Int128Parts { hi: 0, lo: 175 }) }, ScMapEntry { key: Symbol(ScSymbol(StringM(timestamp))), val: U64(1699999800) }]))))), observed Map(Some(ScMap(VecM([ScMapEntry { key: Symbol(ScSymbol(StringM(price))), val: I128(Int128Parts { hi: 0, lo: 175 }) }, ScMapEntry { key: Symbol(ScSymbol(StringM(timestamp))), val: U64(1699999800) }]))))"
+    },
+    {
+      "scenario": "price_missing_bucket",
+      "passed": true,
+      "detail": "call Symbol(price)Vec(Ok(Vec(obj#221)), Ok(U64(1700000400))), expected Ok(Void), observed Void"
+    },
+    {
+      "scenario": "prices_one",
+      "passed": true,
+      "detail": "call Symbol(prices)Vec(Ok(Vec(obj#225)), Ok(U32(1))), expected Ok(Vec(Some(ScVec(VecM([Map(Some(ScMap(VecM([ScMapEntry { key: Symbol(ScSymbol(StringM(price))), val: I128(Int128Parts { hi: 0, lo: 200 }) }, ScMapEntry { key: Symbol(ScSymbol(StringM(timestamp))), val: U64(1700000100) }]))))]))))), observed Vec(Some(ScVec(VecM([Map(Some(ScMap(VecM([ScMapEntry { key: Symbol(ScSymbol(StringM(price))), val: I128(Int128Parts { hi: 0, lo: 200 }) }, ScMapEntry { key: Symbol(ScSymbol(StringM(timestamp))), val: U64(1700000100) }]))))]))))"
+    },
+    {
+      "scenario": "prices_descending",
+      "passed": true,
+      "detail": "call Symbol(prices)Vec(Ok(Vec(obj#233)), Ok(U32(2))), expected Ok(Vec(Some(ScVec(VecM([Map(Some(ScMap(VecM([ScMapEntry { key: Symbol(ScSymbol(StringM(price))), val: I128(Int128Parts { hi: 0, lo: 200 }) }, ScMapEntry { key: Symbol(ScSymbol(StringM(timestamp))), val: U64(1700000100) }])))), Map(Some(ScMap(VecM([ScMapEntry { key: Symbol(ScSymbol(StringM(price))), val: I128(Int128Parts { hi: 0, lo: 175 }) }, ScMapEntry { key: Symbol(ScSymbol(StringM(timestamp))), val: U64(1699999800) }]))))]))))), observed Vec(Some(ScVec(VecM([Map(Some(ScMap(VecM([ScMapEntry { key: Symbol(ScSymbol(StringM(price))), val: I128(Int128Parts { hi: 0, lo: 200 }) }, ScMapEntry { key: Symbol(ScSymbol(StringM(timestamp))), val: U64(1700000100) }])))), Map(Some(ScMap(VecM([ScMapEntry { key: Symbol(ScSymbol(StringM(price))), val: I128(Int128Parts { hi: 0, lo: 175 }) }, ScMapEntry { key: Symbol(ScSymbol(StringM(timestamp))), val: U64(1699999800) }]))))]))))"
+    },
+    {
+      "scenario": "lastprice_unknown_asset",
+      "passed": true,
+      "detail": "call Symbol(lastprice)Vec(Ok(Vec(obj#243))), expected Ok(Void), observed Void"
+    },
+    {
+      "scenario": "price_unknown_asset",
+      "passed": true,
+      "detail": "call Symbol(price)Vec(Ok(Vec(obj#247)), Ok(U64(1700000100))), expected Ok(Void), observed Void"
+    },
+    {
+      "scenario": "prices_unknown_asset",
+      "passed": true,
+      "detail": "call Symbol(prices)Vec(Ok(Vec(obj#251)), Ok(U32(1))), expected Ok(Void), observed Void"
+    },
+    {
+      "scenario": "lastprice_empty_history",
+      "passed": true,
+      "detail": "call Symbol(lastprice)Vec(Ok(Vec(obj#255))), expected Ok(Void), observed Void"
+    },
+    {
+      "scenario": "price_empty_history",
+      "passed": true,
+      "detail": "call Symbol(price)Vec(Ok(Vec(obj#259)), Ok(U64(1700000100))), expected Ok(Void), observed Void"
+    },
+    {
+      "scenario": "prices_empty_history",
+      "passed": true,
+      "detail": "call Symbol(prices)Vec(Ok(Vec(obj#263)), Ok(U32(1))), expected Ok(Void), observed Void"
+    }
+  ]
+}

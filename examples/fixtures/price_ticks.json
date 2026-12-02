@@ -1,5 +1,8 @@
 [
-  {"asset": "USDC", "price": 10000000, "timestamp": 1732180000},
-  {"asset": "XLM", "price": 1250000, "timestamp": 1732180000},
-  {"asset": "EURC", "price": 10800000, "timestamp": 1732180000}
+  {"asset": "USDC", "price": 10000000, "timestamp": 1699999800},
+  {"asset": "XLM", "price": 1250000, "timestamp": 1699999800},
+  {"asset": "USDC", "price": 10010000, "timestamp": 1700000100},
+  {"asset": "XLM", "price": 1260000, "timestamp": 1700000100},
+  {"asset": "USDC", "price": 9990000, "timestamp": 1700000700},
+  {"asset": "XLM", "price": 1270000, "timestamp": 1700001000}
 ]

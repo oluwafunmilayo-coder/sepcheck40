@@ -1,36 +1,26 @@
 use crate::types::PriceData;
+use num_bigint::BigInt;
 
 pub struct TwapAggregator;
 
 impl TwapAggregator {
-    /// Computes Time-Weighted Average Price (TWAP) across chronologically ordered price records.
+    /// Linear interpolation on one series over [first timestamp, last timestamp].
+    /// Rounds toward zero once, after integrating the full series.
     pub fn compute_twap(records: &[PriceData]) -> Option<i128> {
-        if records.is_empty() {
+        let first = records.first()?.timestamp;
+        let span = records.last()?.timestamp.checked_sub(first)?;
+        if span == 0 {
             return None;
         }
-        if records.len() == 1 {
-            return Some(records[0].price);
-        }
-
-        let mut cumulative_price_time: i128 = 0;
-        let mut total_time_span: u64 = 0;
-
+        let mut doubled_area = BigInt::from(0);
         for window in records.windows(2) {
-            let p0 = &window[0];
-            let p1 = &window[1];
-            if p1.timestamp > p0.timestamp {
-                let dt = p1.timestamp - p0.timestamp;
-                // Trapezoidal average price over interval dt
-                let avg_price = (p0.price + p1.price) / 2;
-                cumulative_price_time += avg_price * (dt as i128);
-                total_time_span += dt;
+            let (left, right) = (&window[0], &window[1]);
+            let interval = right.timestamp.checked_sub(left.timestamp)?;
+            if interval == 0 {
+                return None;
             }
+            doubled_area += (BigInt::from(left.price) + right.price) * interval;
         }
-
-        if total_time_span == 0 {
-            Some(records.last()?.price)
-        } else {
-            Some(cumulative_price_time / (total_time_span as i128))
-        }
+        (doubled_area / (u128::from(span) * 2)).try_into().ok()
     }
 }

@@ -22,9 +22,13 @@ impl TriangularParityChecker {
         max_discrepancy_bps: u32,
     ) -> ParityCheckResult {
         let expected = pair_ab * pair_bc;
+        let valid = [pair_ab, pair_bc, pair_ac, expected]
+            .into_iter()
+            .all(|v| v.is_finite() && v > 0.0);
         let diff = (expected - pair_ac).abs();
-        let discrepancy_bps = if pair_ac > 0.0 {
-            ((diff / pair_ac) * 10_000.0).round() as u32
+        let relative_bps = (diff / pair_ac) * 10_000.0;
+        let discrepancy_bps = if valid {
+            relative_bps.round() as u32
         } else {
             10_000
         };
@@ -36,7 +40,7 @@ impl TriangularParityChecker {
             expected_cross_rate: expected,
             actual_cross_rate: pair_ac,
             discrepancy_bps,
-            is_consistent: discrepancy_bps <= max_discrepancy_bps,
+            is_consistent: valid && relative_bps <= f64::from(max_discrepancy_bps),
         }
     }
 }
@@ -53,7 +57,7 @@ pub struct SpreadValidator;
 
 impl SpreadValidator {
     pub fn verify(bid: f64, ask: f64, max_spread_bps: u32) -> SpreadCheckResult {
-        if bid <= 0.0 || ask <= 0.0 || ask < bid {
+        if !bid.is_finite() || !ask.is_finite() || bid <= 0.0 || ask < bid {
             return SpreadCheckResult {
                 bid,
                 ask,
@@ -62,15 +66,15 @@ impl SpreadValidator {
             };
         }
         let spread = ask - bid;
-        let mid = (ask + bid) / 2.0;
-        let spread_bps = ((spread / mid) * 10_000.0).round() as u32;
+        let mid = bid + spread / 2.0;
+        let relative_bps = (spread / mid) * 10_000.0;
+        let spread_bps = relative_bps.round() as u32;
 
         SpreadCheckResult {
             bid,
             ask,
             spread_bps,
-            is_acceptable: spread_bps <= max_spread_bps,
+            is_acceptable: relative_bps <= f64::from(max_spread_bps),
         }
     }
 }
-

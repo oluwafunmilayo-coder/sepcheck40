@@ -3,24 +3,35 @@ use crate::types::PriceData;
 pub struct FaultInjector;
 
 impl FaultInjector {
-    /// Simulates a stale price feed by locking timestamps to an old historical timestamp.
-    pub fn inject_stale_timestamp(records: &[PriceData], stale_offset_secs: u64) -> Vec<PriceData> {
+    /// Moves all timestamps back by the same offset. An underflow rejects the injection.
+    pub fn inject_stale_timestamp(records: &[PriceData], offset: u64) -> Option<Vec<PriceData>> {
         records
             .iter()
-            .map(|r| PriceData {
-                price: r.price,
-                timestamp: r.timestamp.saturating_sub(stale_offset_secs),
+            .map(|record| {
+                Some(PriceData {
+                    price: record.price,
+                    timestamp: record.timestamp.checked_sub(offset)?,
+                })
             })
             .collect()
     }
 
-    /// Simulates sudden extreme market volatility shock (e.g., +50% or -80% flash crash).
-    pub fn inject_price_shock(records: &[PriceData], percentage_multiplier: f64) -> Vec<PriceData> {
+    /// Multiplies by a non-negative ratio expressed as basis points. 10,000 means 1×.
+    /// Rounds toward zero and rejects any result outside i128.
+    pub fn inject_price_shock(
+        records: &[PriceData],
+        multiplier_bps: u32,
+    ) -> Option<Vec<PriceData>> {
         records
             .iter()
-            .map(|r| PriceData {
-                price: ((r.price as f64) * percentage_multiplier) as i128,
-                timestamp: r.timestamp,
+            .map(|record| {
+                let price = (num_bigint::BigInt::from(record.price) * multiplier_bps / 10_000u32)
+                    .try_into()
+                    .ok()?;
+                Some(PriceData {
+                    price,
+                    timestamp: record.timestamp,
+                })
             })
             .collect()
     }

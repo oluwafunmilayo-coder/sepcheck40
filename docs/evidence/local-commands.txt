@@ -1,0 +1,41 @@
+[fmt] $ cargo fmt --all -- --check
+exit=0 expected=0
+[clippy] $ cargo clippy --locked --workspace --all-targets -- -D warnings
+exit=0 expected=0
+[tests] $ cargo test --locked --workspace
+exit=0 expected=0
+[build-cli] $ cargo build --locked --bin sepcheck40
+exit=0 expected=0
+[build-oracle-wasm] $ stellar contract build --locked --optimize=false --package sepcheck40-oracle-fixture
+exit=0 expected=0
+[build-consumer-wasm] $ stellar contract build --locked --optimize=false --package sepcheck40-consumer-fixture
+exit=0 expected=0
+[hashes] $ sha256sum $BUILD_DIR/wasm32v1-none/release/sepcheck40_oracle_fixture.wasm $BUILD_DIR/wasm32v1-none/release/sepcheck40_consumer_fixture.wasm $BUILD_DIR/debug/sepcheck40 Cargo.lock vendor/script3-sep40/src/testutils/mock_sep_40_oracle.wasm
+exit=0 expected=0
+[oracle-spec] $ stellar contract info interface --wasm $BUILD_DIR/wasm32v1-none/release/sepcheck40_oracle_fixture.wasm --output json
+exit=0 expected=0
+[consumer-spec] $ stellar contract info interface --wasm $BUILD_DIR/wasm32v1-none/release/sepcheck40_consumer_fixture.wasm --output json
+exit=0 expected=0
+[conformance] $ $BUILD_DIR/debug/sepcheck40 conformance --oracle-wasm $BUILD_DIR/wasm32v1-none/release/sepcheck40_oracle_fixture.wasm
+exit=0 expected=0
+[resilience] $ $BUILD_DIR/debug/sepcheck40 resilience --oracle-wasm $BUILD_DIR/wasm32v1-none/release/sepcheck40_oracle_fixture.wasm --consumer-wasm $BUILD_DIR/wasm32v1-none/release/sepcheck40_consumer_fixture.wasm
+exit=0 expected=0
+[compare] $ $BUILD_DIR/debug/sepcheck40 compare --oracle-wasm $BUILD_DIR/wasm32v1-none/release/sepcheck40_oracle_fixture.wasm --consumer-wasm $BUILD_DIR/wasm32v1-none/release/sepcheck40_consumer_fixture.wasm
+exit=0 expected=0
+[compare-markdown] $ $BUILD_DIR/debug/sepcheck40 compare --oracle-wasm $BUILD_DIR/wasm32v1-none/release/sepcheck40_oracle_fixture.wasm --consumer-wasm $BUILD_DIR/wasm32v1-none/release/sepcheck40_consumer_fixture.wasm --format markdown
+exit=0 expected=0
+[script3] $ $BUILD_DIR/debug/sepcheck40 conformance --script3
+exit=1 expected=1
+[feed] $ $BUILD_DIR/debug/sepcheck40 verify-feed examples/fixtures/price_ticks.json --max-deviation-bps 500
+exit=0 expected=0
+[metadata] $ $BUILD_DIR/debug/sepcheck40 verify-metadata examples/fixtures/oracle_metadata.json
+exit=0 expected=0
+[feed-rejection] $ $BUILD_DIR/debug/sepcheck40 verify-feed examples/fixtures/failing_ticks.json --now 1699999800 --max-age 300 --format sarif
+exit=1 expected=1
+[invalid-option] $ $BUILD_DIR/debug/sepcheck40 compare --max-deviation-bps 500
+exit=2 expected=2
+[missing-wasm] $ $BUILD_DIR/debug/sepcheck40 conformance --oracle-wasm target/review-evidence/MISSING.wasm
+exit=2 expected=2
+[invalid-wasm] $ $BUILD_DIR/debug/sepcheck40 conformance --oracle-wasm examples/fixtures/failing_ticks.json
+exit=2 expected=2
+Report assertions passed. Evidence saved to target/review-evidence

@@ -1,0 +1,5 @@
+[
+  {"asset": {"Other": "BTC"}, "price": 10, "timestamp": 1699999800},
+  {"asset": {"Other": "BTC"}, "price": 0, "timestamp": 1700000100},
+  {"asset": {"Other": "BTC"}, "price": 5, "timestamp": 1700000100}
+]

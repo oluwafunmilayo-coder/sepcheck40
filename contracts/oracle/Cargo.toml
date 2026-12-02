@@ -1,0 +1,15 @@
+[package]
+name = "sepcheck40-oracle-fixture"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+soroban-sdk.workspace = true
+sep-40-oracle.workspace = true
+
+[features]
+testutils = ["soroban-sdk/testutils"]

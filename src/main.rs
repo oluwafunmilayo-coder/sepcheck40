@@ -4,384 +4,429 @@ use sepcheck40::{
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::env;
-use std::fs;
-use std::path::Path;
-use std::process::ExitCode;
+use std::{env, fs, io, process::ExitCode};
+
+const USAGE: &str = "Usage: sepcheck40 <command> [options]
+
+Commands:
+  conformance [--oracle-wasm FILE | --script3 | --snapshot FILE --case FILE]
+      Probe all seven SEP-40 methods against a fixture or an imported ledger snapshot.
+  resilience [--oracle-wasm FILE] [--consumer-wasm FILE]
+      Exercise the bundled lending fixture with an oracle fault matrix.
+  compare [--oracle-wasm FILE] [--consumer-wasm FILE]
+      Run that matrix with policy enabled and disabled and verify storage.
+  verify-feed FILE [--max-deviation-bps N] [--now UNIX --max-age SECONDS] [--resolution SECONDS]
+      Audit ordered tick histories and report per-asset measurements.
+  verify-metadata FILE
+      Validate the asset representations and resolution in a metadata document.
+
+All commands accept --format json|markdown|sarif (default json) and --out FILE.
+WASM options take builds of the repository fixture contracts.
+Exit codes: 0 all required checks passed, 1 verification failed, 2 invocation or input error.";
 
 #[derive(Debug, Deserialize)]
+#[serde(untagged)]
+enum TickAsset {
+    Label(String),
+    Sep40(Asset),
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct TickInput {
-    #[serde(default)]
-    asset: Option<String>,
+    asset: Option<TickAsset>,
     price: i128,
     timestamp: u64,
 }
 
-#[derive(Debug, Serialize)]
-struct FeedAuditReport {
+#[derive(Debug, Eq, PartialEq, Ord, PartialOrd, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum FeedKey {
+    Unlabeled,
+    Label(String),
+    Stellar(String),
+    Other(String),
+}
+
+impl FeedKey {
+    fn parse(input: Option<TickAsset>) -> Result<Self, String> {
+        match input {
+            None => Ok(Self::Unlabeled),
+            Some(TickAsset::Label(label)) if !label.trim().is_empty() => Ok(Self::Label(label)),
+            Some(TickAsset::Sep40(asset)) if asset.is_valid_sep40_asset() => Ok(match asset {
+                Asset::Stellar(address) => Self::Stellar(address),
+                Asset::Other(symbol) => Self::Other(symbol),
+            }),
+            _ => Err("invalid asset identity".into()),
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct AssetReport {
+    asset: FeedKey,
+    input_rows: Vec<usize>,
+    first_timestamp: u64,
+    last_timestamp: u64,
+    twap_price: Option<String>,
+    jitter: Option<FeedJitterMetrics>,
+    outlier_rows: Vec<usize>,
+}
+
+#[derive(Serialize)]
+struct FeedReport {
+    schema_version: u32,
     source_path: String,
     ticks_analyzed: usize,
     positive_prices_ok: bool,
     monotonic_timestamps_ok: bool,
-    outliers_filtered: usize,
-    twap_price: Option<i128>,
-    jitter: Option<FeedJitterMetrics>,
+    max_deviation_bps: Option<u32>,
+    reference_timestamp: Option<u64>,
+    max_age_seconds: Option<u64>,
+    resolution_seconds: Option<u64>,
+    series: Vec<AssetReport>,
     violations: Vec<String>,
 }
 
-struct CliOpts<'a> {
+#[derive(Default)]
+struct Options<'a> {
     format: &'a str,
-    out_path: Option<&'a str>,
+    out: Option<&'a str>,
     max_deviation_bps: Option<u32>,
+    now: Option<u64>,
+    max_age: Option<u64>,
+    resolution: Option<u64>,
+    oracle_wasm: Option<&'a str>,
+    consumer_wasm: Option<&'a str>,
+    script3: bool,
+    snapshot: Option<&'a str>,
+    case: Option<&'a str>,
 }
 
-fn print_usage() {
-    eprintln!(
-        "Usage: sepcheck40 <command> [options]
-
-Commands:
-  conformance [--format json|markdown] [--out <file>]
-      Run full 7-method SEP-40 interface conformance suite (base, assets, decimals, resolution, lastprice, price, prices)
-  resilience [--format json|markdown] [--out <file>]
-      Run real Soroban host SEP-40 oracle fault-injection suite
-  compare [--format json|markdown] [--out <file>]
-      Compare safe vs vulnerable lending consumers on stale oracle feed
-  verify-feed <ticks.json> [--format json|markdown|sarif] [--max-deviation-bps <N>] [--out <file>]
-      Validate oracle price ticks (positivity, timestamps, outlier spike detection, jitter, TWAP)
-  verify-metadata <meta.json> [--format json|markdown|sarif] [--out <file>]
-      Validate SEP-40 OracleMetadata JSON (resolution > 0, 0 < decimals <= 18)
-"
-    );
-}
-
-fn parse_opts(args: &[String], allow_sarif: bool) -> Result<CliOpts<'_>, String> {
-    let mut format = "json";
-    let mut out_path = None;
-    let mut max_deviation_bps = None;
-    let mut i = 0;
-    while i < args.len() {
-        match args[i].as_str() {
-            "--format" => {
-                if i + 1 >= args.len() {
-                    return Err("--format requires a value".to_string());
-                }
-                format = args[i + 1].as_str();
-                i += 2;
+fn parse_opts<'a>(command: &str, args: &'a [String]) -> Result<Options<'a>, String> {
+    let mut opts = Options {
+        format: "json",
+        ..Options::default()
+    };
+    let mut seen = std::collections::BTreeSet::new();
+    let mut args = args.iter().map(String::as_str);
+    let host = matches!(command, "conformance" | "resilience" | "compare");
+    while let Some(flag) = args.next() {
+        if !seen.insert(flag) {
+            return Err(format!("duplicate option {flag}"));
+        }
+        if flag == "--script3" && command == "conformance" {
+            opts.script3 = true;
+            continue;
+        }
+        let value = args
+            .next()
+            .filter(|value| !value.starts_with("--"))
+            .ok_or_else(|| format!("{flag} requires a value"))?;
+        match flag {
+            "--format" if matches!(value, "json" | "markdown" | "sarif") => opts.format = value,
+            "--format" => return Err(format!("unsupported format {value}")),
+            "--out" => opts.out = Some(value),
+            "--snapshot" if command == "conformance" => opts.snapshot = Some(value),
+            "--case" if command == "conformance" => opts.case = Some(value),
+            "--oracle-wasm" if host => opts.oracle_wasm = Some(value),
+            "--consumer-wasm" if matches!(command, "resilience" | "compare") => {
+                opts.consumer_wasm = Some(value)
             }
-            "--out" => {
-                if i + 1 >= args.len() {
-                    return Err("--out requires a file path".to_string());
-                }
-                out_path = Some(args[i + 1].as_str());
-                i += 2;
+            "--max-deviation-bps" if command == "verify-feed" => {
+                opts.max_deviation_bps = Some(number(flag, value)?)
             }
-            "--max-deviation-bps" => {
-                if i + 1 >= args.len() {
-                    return Err("--max-deviation-bps requires an integer value".to_string());
-                }
-                let bps = args[i + 1]
-                    .parse::<u32>()
-                    .map_err(|_| format!("invalid --max-deviation-bps '{}'", args[i + 1]))?;
-                max_deviation_bps = Some(bps);
-                i += 2;
+            "--now" if command == "verify-feed" => opts.now = Some(number(flag, value)?),
+            "--max-age" if command == "verify-feed" => opts.max_age = Some(number(flag, value)?),
+            "--resolution" if command == "verify-feed" => {
+                opts.resolution = Some(number(flag, value)?)
             }
-            other => return Err(format!("unexpected option: {other}")),
+            _ => return Err(format!("unexpected option {flag} for {command}")),
         }
     }
-    let valid = format == "json" || format == "markdown" || (allow_sarif && format == "sarif");
-    if !valid {
-        return Err(format!("unsupported format '{format}'"));
+    if opts.now.is_some() != opts.max_age.is_some() {
+        return Err("--now and --max-age must be supplied together".into());
     }
-    Ok(CliOpts {
-        format,
-        out_path,
-        max_deviation_bps,
-    })
+    if opts.resolution == Some(0) {
+        return Err("--resolution must be greater than zero".into());
+    }
+    if opts.snapshot.is_some() != opts.case.is_some() {
+        return Err("--snapshot and --case must be supplied together".into());
+    }
+    if usize::from(opts.oracle_wasm.is_some())
+        + usize::from(opts.script3)
+        + usize::from(opts.snapshot.is_some())
+        > 1
+    {
+        return Err("--oracle-wasm, --script3, and --snapshot are mutually exclusive".into());
+    }
+    Ok(opts)
 }
 
-fn emit_output(content: &str, out_path: Option<&str>) -> Result<(), String> {
-    if let Some(p) = out_path {
-        fs::write(p, format!("{content}\n"))
-            .map_err(|e| format!("failed to write report to {p}: {e}"))?;
-    }
-    println!("{content}");
-    Ok(())
+fn number<T: std::str::FromStr>(flag: &str, value: &str) -> Result<T, String> {
+    value
+        .parse()
+        .map_err(|_| format!("invalid value for {flag}: {value}"))
 }
 
-fn run_verify_feed(path: &Path, opts: &CliOpts<'_>) -> Result<bool, String> {
-    let raw = fs::read_to_string(path)
-        .map_err(|e| format!("failed to read feed file {}: {e}", path.display()))?;
-    let inputs: Vec<TickInput> = serde_json::from_str(&raw)
-        .map_err(|e| format!("failed to parse JSON price ticks: {e}"))?;
-    if inputs.is_empty() {
-        return Err("feed file contains zero price ticks".to_string());
-    }
-    let price_data: Vec<PriceData> = inputs
-        .iter()
-        .map(|t| PriceData {
-            price: t.price,
-            timestamp: t.timestamp,
+fn json<T: Serialize>(report: &T) -> Result<String, String> {
+    serde_json::to_string_pretty(report)
+        .map_err(|error| format!("could not encode report: {error}"))
+}
+
+fn sarif(rule: &str, violations: impl IntoIterator<Item = String>) -> Result<String, String> {
+    let results: Vec<_> = violations
+        .into_iter()
+        .map(|message| {
+            serde_json::json!({
+                "ruleId": rule, "level": "error", "message": { "text": message }
+            })
         })
         .collect();
+    json(&serde_json::json!({
+        "$schema": "https://docs.oasis-open.org/sarif/sarif/v2.1.0/cs01/schemas/sarif-schema-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [{
+            "tool": { "driver": { "name": "sepcheck40", "version": env!("CARGO_PKG_VERSION") } },
+            "results": results
+        }]
+    }))
+}
 
-    let mut by_asset: BTreeMap<String, Vec<PriceData>> = BTreeMap::new();
-    for t in &inputs {
-        let label = t.asset.clone().unwrap_or_else(|| "DEFAULT".to_string());
-        by_asset.entry(label).or_default().push(PriceData {
-            price: t.price,
-            timestamp: t.timestamp,
-        });
+fn feed(path: &str, raw: &[u8], opts: &Options<'_>) -> Result<FeedReport, String> {
+    let ticks: Vec<TickInput> =
+        serde_json::from_slice(raw).map_err(|error| format!("invalid tick history: {error}"))?;
+    let mut report = FeedReport {
+        schema_version: 1,
+        source_path: path.into(),
+        ticks_analyzed: ticks.len(),
+        positive_prices_ok: true,
+        monotonic_timestamps_ok: true,
+        max_deviation_bps: opts.max_deviation_bps,
+        reference_timestamp: opts.now,
+        max_age_seconds: opts.max_age,
+        resolution_seconds: opts.resolution,
+        series: Vec::new(),
+        violations: Vec::new(),
+    };
+    if ticks.is_empty() {
+        report.violations.push("no price observations".into());
     }
-
-    let mut violations = Vec::new();
-    let mut positive_ok = true;
-    let mut monotonic_ok = true;
-    let mut outliers_filtered = 0usize;
-    let max_dev_ratio = opts.max_deviation_bps.map(|bps| (bps as f64) / 10_000.0);
-
-    for (asset_name, series) in &by_asset {
-        let conf =
-            ConformanceChecker::verify_price_series(&Asset::Stellar(asset_name.clone()), series);
-        for v in &conf.violations {
-            let msg = v.to_string();
-            if msg.contains("Zero or negative price") {
-                positive_ok = false;
+    let mut grouped = BTreeMap::<FeedKey, Vec<(usize, PriceData)>>::new();
+    for (i, tick) in ticks.into_iter().enumerate() {
+        let asset =
+            FeedKey::parse(tick.asset).map_err(|error| format!("row {}: {error}", i + 1))?;
+        grouped.entry(asset).or_default().push((
+            i + 1,
+            PriceData {
+                price: tick.price,
+                timestamp: tick.timestamp,
+            },
+        ));
+    }
+    for (asset, rows) in grouped {
+        let (input_rows, records): (Vec<_>, Vec<_>) = rows.into_iter().unzip();
+        let timestamps: Vec<_> = records.iter().map(|point| point.timestamp).collect();
+        let first_timestamp = timestamps[0];
+        let last_timestamp = timestamps[timestamps.len() - 1];
+        let mut valid_prices = true;
+        let mut ordered = true;
+        for (index, point) in records.iter().enumerate() {
+            let row = input_rows[index];
+            if point.price <= 0 {
+                valid_prices = false;
+                report.violations.push(format!(
+                    "row {row} ({asset:?}): non-positive price {}",
+                    point.price
+                ));
             }
-            if msg.contains("Non-monotonic timestamp") {
-                monotonic_ok = false;
+            if index > 0 && point.timestamp <= timestamps[index - 1] {
+                ordered = false;
+                report.violations.push(format!(
+                    "row {row} ({asset:?}): duplicate or decreasing timestamp {}",
+                    point.timestamp
+                ));
             }
-            violations.push(msg);
+            if let Some(resolution) = opts.resolution {
+                if point.timestamp % resolution != 0 {
+                    report.violations.push(format!(
+                        "row {row} ({asset:?}): timestamp {} is off the {resolution}s grid",
+                        point.timestamp
+                    ));
+                }
+            }
+            if let Some(now) = opts.now {
+                if point.timestamp > now {
+                    report.violations.push(format!(
+                        "row {row} ({asset:?}): future timestamp {} exceeds {now}",
+                        point.timestamp
+                    ));
+                }
+            }
         }
-        if let Some(ratio) = max_dev_ratio {
-            let kept = OutlierFilter::filter_outliers(series, ratio);
-            let dropped = series.len().saturating_sub(kept.len());
-            if dropped > 0 {
-                outliers_filtered += dropped;
-                violations.push(format!(
-                    "asset {asset_name} had {dropped} outlier tick(s) exceeding {} bps deviation from median",
-                    opts.max_deviation_bps.unwrap_or(0)
+        if let (Some(now), Some(max_age)) = (opts.now, opts.max_age) {
+            let latest = timestamps.iter().max().copied().unwrap();
+            if now.checked_sub(latest).is_some_and(|age| age > max_age) {
+                report.violations.push(format!(
+                    "{asset:?}: latest quote {latest} is older than {max_age}s at {now}"
                 ));
             }
         }
-    }
-
-    let timestamps: Vec<u64> = price_data.iter().map(|p| p.timestamp).collect();
-    let jitter = JitterAnalyzer::calculate(&timestamps);
-    let twap_price = TwapAggregator::compute_twap(&price_data);
-    let passed = positive_ok && monotonic_ok && outliers_filtered == 0;
-
-    let report = FeedAuditReport {
-        source_path: path.display().to_string(),
-        ticks_analyzed: price_data.len(),
-        positive_prices_ok: positive_ok,
-        monotonic_timestamps_ok: monotonic_ok,
-        outliers_filtered,
-        twap_price,
-        jitter,
-        violations,
-    };
-
-    let rendered = match opts.format {
-        "markdown" => {
-            let status = if passed { "PASS" } else { "FAIL" };
-            format!(
-                "# SEP-40 Feed Audit: {}\n\n- **Status:** {}\n- **Ticks Analyzed:** {}\n- **Positive Prices:** {}\n- **Monotonic Timestamps:** {}\n- **Outliers Filtered:** {}\n- **TWAP:** {:?}\n- **Violations:** {}\n",
-                report.source_path,
-                status,
-                report.ticks_analyzed,
-                report.positive_prices_ok,
-                report.monotonic_timestamps_ok,
-                report.outliers_filtered,
-                report.twap_price,
-                if report.violations.is_empty() {
-                    "none".to_string()
-                } else {
-                    report.violations.join("; ")
+        let mut outlier_rows = Vec::new();
+        if let Some(bps) = opts.max_deviation_bps {
+            match OutlierFilter::outlier_indices(&records, bps) {
+                Some(indices) => {
+                    for index in indices {
+                        let row = input_rows[index];
+                        outlier_rows.push(row);
+                        report.violations.push(format!(
+                            "row {row} ({asset:?}): price exceeds {bps} bps from median"
+                        ));
+                    }
                 }
-            )
+                None => report.violations.push(format!(
+                    "{asset:?}: outlier evaluation requires at least three positive observations"
+                )),
+            }
         }
-        "sarif" => {
-            let results: Vec<serde_json::Value> = report
-                .violations
-                .iter()
-                .map(|v| {
-                    serde_json::json!({
-                        "ruleId": "SEP40-FEED-POLICY",
-                        "level": "error",
-                        "message": { "text": v }
-                    })
-                })
-                .collect();
-            let sarif = serde_json::json!({
-                "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json",
-                "version": "2.1.0",
-                "runs": [{
-                    "tool": {
-                        "driver": {
-                            "name": "sepcheck40",
-                            "version": env!("CARGO_PKG_VERSION")
-                        }
-                    },
-                    "results": results
-                }]
-            });
-            serde_json::to_string_pretty(&sarif).unwrap_or_default()
-        }
-        _ => serde_json::to_string_pretty(&report).unwrap_or_default(),
-    };
+        report.positive_prices_ok &= valid_prices;
+        report.monotonic_timestamps_ok &= ordered;
+        let twap_price = if valid_prices {
+            TwapAggregator::compute_twap(&records).map(|value| value.to_string())
+        } else {
+            None
+        };
+        report.series.push(AssetReport {
+            asset,
+            input_rows,
+            first_timestamp,
+            last_timestamp,
+            twap_price,
+            jitter: JitterAnalyzer::calculate(&timestamps),
+            outlier_rows,
+        });
+    }
+    Ok(report)
+}
 
-    emit_output(&rendered, opts.out_path)?;
+fn read(path: &str) -> Result<Vec<u8>, String> {
+    fs::read(path).map_err(|error| format!("could not read {path:?}: {error}"))
+}
+
+fn run(args: &[String]) -> Result<bool, String> {
+    let Some((command, args)) = args.split_first() else {
+        return Err("a command is required (see --help)".into());
+    };
+    if !matches!(
+        command.as_str(),
+        "conformance" | "resilience" | "compare" | "verify-feed" | "verify-metadata"
+    ) {
+        return Err(format!("unknown command {command:?} (see --help)"));
+    }
+    if args == ["--help"] || args == ["-h"] {
+        println!("{USAGE}");
+        return Ok(true);
+    }
+    let (path, options) = if matches!(command.as_str(), "verify-feed" | "verify-metadata") {
+        let (path, options) = args
+            .split_first()
+            .ok_or_else(|| format!("{command} requires a file"))?;
+        (Some(path.as_str()), options)
+    } else {
+        (None, args)
+    };
+    let opts = parse_opts(command, options)?;
+    let (passed, rendered) = match (command.as_str(), path) {
+        ("verify-feed", Some(path)) => {
+            let report = feed(path, &read(path)?, &opts)?;
+            let passed = report.violations.is_empty();
+            let output = match opts.format {
+                "sarif" => sarif("FEED-POLICY", report.violations)?,
+                "markdown" => format!(
+                    "# Oracle feed audit\n\n**Status:** {}\n\n```json\n{}\n```\n",
+                    if passed { "PASS" } else { "FAIL" },
+                    json(&report)?
+                ),
+                _ => json(&report)?,
+            };
+            (passed, output)
+        }
+        ("verify-metadata", Some(path)) => {
+            let metadata: OracleMetadata = serde_json::from_slice(&read(path)?)
+                .map_err(|error| format!("invalid metadata: {error}"))?;
+            let report = ConformanceChecker::verify_metadata(&metadata);
+            let output = match opts.format {
+                "markdown" => report.to_markdown_scorecard(),
+                "sarif" => sarif(
+                    "METADATA-INPUT",
+                    report.violations.iter().map(ToString::to_string),
+                )?,
+                _ => json(&report)?,
+            };
+            (report.is_conformant(), output)
+        }
+        _ => {
+            let oracle = opts.oracle_wasm.map(read).transpose()?;
+            let consumer = opts.consumer_wasm.map(read).transpose()?;
+            let report = std::panic::catch_unwind(|| {
+                if let (Some(snapshot), Some(case)) = (opts.snapshot, opts.case) {
+                    let snapshot = soroban_ledger_snapshot::LedgerSnapshot::read_file(snapshot)
+                        .map_err(|error| format!("invalid ledger snapshot: {error}"))?;
+                    let case = serde_json::from_slice(&read(case)?)
+                        .map_err(|error| format!("invalid snapshot case: {error}"))?;
+                    let mut env = soroban_sdk::Env::from_ledger_snapshot(snapshot);
+                    env.set_config(soroban_sdk::testutils::EnvTestConfig {
+                        capture_snapshot_at_drop: false,
+                    });
+                    return sepcheck40::snapshot_case::check_snapshot(&env, &case);
+                }
+                Ok(if command == "conformance" {
+                    SorobanOracleRunner::run_interface(oracle.as_deref(), opts.script3)
+                } else {
+                    SorobanOracleRunner::run_consumer_suite(
+                        oracle.as_deref(),
+                        consumer.as_deref(),
+                        command == "compare",
+                    )
+                })
+            })
+            .map_err(|_| "host setup or checker execution failed".to_string())??;
+            let output = match opts.format {
+                "markdown" => report.to_markdown(),
+                "sarif" => sarif(
+                    "HOST-VERIFICATION",
+                    report
+                        .outcomes
+                        .iter()
+                        .filter(|item| !item.passed)
+                        .map(|item| format!("{}: {}", item.scenario, item.detail)),
+                )?,
+                _ => json(&report)?,
+            };
+            (report.all_passed(), output)
+        }
+    };
+    if let Some(path) = opts.out {
+        fs::write(path, format!("{rendered}\n"))
+            .map_err(|error| format!("could not write {path:?}: {error}"))?;
+    }
+    use io::Write as _;
+    writeln!(io::stdout().lock(), "{rendered}")
+        .map_err(|error| format!("could not write report: {error}"))?;
     Ok(passed)
 }
 
 fn main() -> ExitCode {
-    let args: Vec<String> = env::args().skip(1).collect();
-    if args.is_empty() || args[0] == "--help" || args[0] == "-h" {
-        print_usage();
+    let args: Vec<_> = env::args().skip(1).collect();
+    if args == ["--help"] || args == ["-h"] {
+        println!("{USAGE}");
         return ExitCode::SUCCESS;
     }
-
-    match args[0].as_str() {
-        "conformance" => {
-            let opts = match parse_opts(&args[1..], false) {
-                Ok(o) => o,
-                Err(e) => {
-                    eprintln!("error: {e}");
-                    return ExitCode::from(2);
-                }
-            };
-            let report = SorobanOracleRunner::run_sep40_interface_suite();
-            let rendered = if opts.format == "markdown" {
-                report.to_markdown()
-            } else {
-                serde_json::to_string_pretty(&report).unwrap_or_default()
-            };
-            if let Err(e) = emit_output(&rendered, opts.out_path) {
-                eprintln!("error: {e}");
-                return ExitCode::from(2);
-            }
-            if report.all_passed() {
-                ExitCode::SUCCESS
-            } else {
-                ExitCode::from(1)
-            }
-        }
-        "resilience" => {
-            let opts = match parse_opts(&args[1..], false) {
-                Ok(o) => o,
-                Err(e) => {
-                    eprintln!("error: {e}");
-                    return ExitCode::from(2);
-                }
-            };
-            let report = SorobanOracleRunner::run_resilience_suite();
-            let rendered = if opts.format == "markdown" {
-                report.to_markdown()
-            } else {
-                serde_json::to_string_pretty(&report).unwrap_or_default()
-            };
-            if let Err(e) = emit_output(&rendered, opts.out_path) {
-                eprintln!("error: {e}");
-                return ExitCode::from(2);
-            }
-            if report.all_passed() {
-                ExitCode::SUCCESS
-            } else {
-                ExitCode::from(1)
-            }
-        }
-        "compare" => {
-            let opts = match parse_opts(&args[1..], false) {
-                Ok(o) => o,
-                Err(e) => {
-                    eprintln!("error: {e}");
-                    return ExitCode::from(2);
-                }
-            };
-            let report = SorobanOracleRunner::run_comparative_audit();
-            let rendered = if opts.format == "markdown" {
-                report.to_markdown()
-            } else {
-                serde_json::to_string_pretty(&report).unwrap_or_default()
-            };
-            if let Err(e) = emit_output(&rendered, opts.out_path) {
-                eprintln!("error: {e}");
-                return ExitCode::from(2);
-            }
-            if report.divergence_proven {
-                ExitCode::SUCCESS
-            } else {
-                ExitCode::from(1)
-            }
-        }
-        "verify-feed" => {
-            if args.len() < 2 {
-                eprintln!("error: verify-feed requires <ticks.json>");
-                return ExitCode::from(2);
-            }
-            let feed_path = Path::new(&args[1]);
-            let opts = match parse_opts(&args[2..], true) {
-                Ok(o) => o,
-                Err(e) => {
-                    eprintln!("error: {e}");
-                    return ExitCode::from(2);
-                }
-            };
-            match run_verify_feed(feed_path, &opts) {
-                Ok(true) => ExitCode::SUCCESS,
-                Ok(false) => ExitCode::from(1),
-                Err(e) => {
-                    eprintln!("error: {e}");
-                    ExitCode::from(2)
-                }
-            }
-        }
-        "verify-metadata" => {
-            if args.len() < 2 {
-                eprintln!("error: verify-metadata requires <meta.json>");
-                return ExitCode::from(2);
-            }
-            let meta_path = Path::new(&args[1]);
-            let opts = match parse_opts(&args[2..], true) {
-                Ok(o) => o,
-                Err(e) => {
-                    eprintln!("error: {e}");
-                    return ExitCode::from(2);
-                }
-            };
-            let raw = match fs::read_to_string(meta_path) {
-                Ok(s) => s,
-                Err(e) => {
-                    eprintln!("error: failed to read metadata file: {e}");
-                    return ExitCode::from(2);
-                }
-            };
-            let meta: OracleMetadata = match serde_json::from_str(&raw) {
-                Ok(m) => m,
-                Err(e) => {
-                    eprintln!("error: invalid OracleMetadata JSON: {e}");
-                    return ExitCode::from(2);
-                }
-            };
-            let report = ConformanceChecker::verify_metadata(&meta);
-            let rendered = match opts.format {
-                "markdown" => report.to_markdown_scorecard(),
-                "sarif" => report.to_sarif(),
-                _ => serde_json::to_string_pretty(&report).unwrap_or_default(),
-            };
-            if let Err(e) = emit_output(&rendered, opts.out_path) {
-                eprintln!("error: {e}");
-                return ExitCode::from(2);
-            }
-            if report.is_conformant() {
-                ExitCode::SUCCESS
-            } else {
-                ExitCode::from(1)
-            }
-        }
-        other => {
-            eprintln!("error: unknown command '{other}'");
-            print_usage();
+    match run(&args) {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::from(1),
+        Err(error) => {
+            eprintln!("error: {error}");
             ExitCode::from(2)
         }
     }

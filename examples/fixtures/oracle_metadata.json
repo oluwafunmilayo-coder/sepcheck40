@@ -1,0 +1,6 @@
+{
+  "base": {"Other": "USD"},
+  "decimals": 14,
+  "resolution": 300,
+  "assets": [{"Other": "BTC"}, {"Stellar": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"}]
+}

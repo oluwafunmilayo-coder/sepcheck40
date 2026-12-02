@@ -1,54 +1,30 @@
-# sepcheck40
+# SEPCheck40
 
-SEP-40 Soroban Oracle Resilience, Comparative Consumer Audit, and Feed Verification CLI.
+An independent conformance checker for Stellar’s SEP-40 oracle interface and a resilience testing toolkit for Soroban contracts that consume price feeds. Run it against known oracle state to detect interface or history regressions. Use the lending fixture to see how stale, future, non-positive and missing prices affect a consumer's storage.
 
-## Overview
+## Run the WASM demonstration
 
-Stellar Ecosystem Proposal 40 (SEP-0040) standardizes oracle contract interfaces for price feeds on Soroban. Lending protocols, AMMs, and derivative vaults must safely reject stale timestamps, zero/negative prices, and missing asset quotes.
+Install Rust with rustup and put Stellar CLI 28.1.0 on your PATH. The pinned toolchain file selects Rust 1.95.0 and the WASM target. The verification runner also uses Bash, Python 3 and `sha256sum`.
 
-`sepcheck40` deploys real Soroban contracts inside `soroban-sdk` (`29.0.1`) and provides a runnable CLI to verify oracle fault resilience and price feed sanity:
-
-- **Complete 7-Method SEP-40 Interface Conformance (`conformance`)**: Deploys `Sep40OracleContract` inside `soroban_sdk::Env` and verifies all 7 official SEP-40 methods: `base`, `assets`, `decimals`, `resolution`, `lastprice`, `price(asset, timestamp)`, and `prices(asset, records)`.
-- **Real Soroban Host Resilience Suite (`resilience`)**: Deploys `Sep40OracleContract` and `LendingConsumerContract` in `soroban_sdk::Env`, verifying healthy LTV computation and safe rejection under stale timestamp, zero price, and missing quote faults.
-- **Comparative Safe vs. Vulnerable Consumer Audit (`compare`)**: Runs both `LendingConsumerContract` (safe) and `VulnerableLendingConsumer` (unsafe) against the same stale oracle feed, proving falsifiable divergence.
-- **Offline Price Feed Auditor (`verify-feed`)**: Validates JSON price tick feeds for positive prices, timestamp monotonicity, and TWAP aggregation.
-- **Spec vs. Policy Separation**: Mandatory SEP-40 interface checks are separated from configurable DeFi risk policies (see [docs/SPEC_VS_POLICY.md](docs/SPEC_VS_POLICY.md)).
-
-## Build & Run
-
-Requires Rust 1.85+ (`soroban-sdk 29.0.1`).
-
-```bash
-# Run full 7-method SEP-40 interface conformance suite (base, assets, decimals, resolution, lastprice, price, prices)
-cargo run -- conformance --format markdown
-
-# Run real Soroban host oracle fault-injection suite
-cargo run -- resilience --format markdown
-
-# Compare safe vs vulnerable lending consumers on a stale quote
-cargo run -- compare --format json
-
-# Audit a JSON price tick feed with outlier deviation policy and SARIF output
-cargo run -- verify-feed examples/fixtures/price_ticks.json --max-deviation-bps 1000 --format sarif --out feed.sarif.json
-
-# Validate SEP-40 OracleMetadata JSON (resolution > 0, 0 < decimals <= 18)
-cargo run -- verify-metadata oracle-metadata.json --format markdown
-```
-
-## Verification
-
-Run the single-command reviewer verification script (unit tests, Soroban host resilience, comparative audit, and feed/metadata CLI checks):
-
-```bash
+```sh
 ./scripts/verify-all.sh
 ```
 
-Or run Cargo directly:
+The script builds both fixture contracts as WebAssembly (WASM) and runs them in the Soroban host. It compares two lending positions with the same oracle input and records the exact result, debt, collateral valuation and valuation count. It checks that a failed call rolls back a provisional write. It also exercises all seven SEP-40 methods and verifies negative CLI exit codes. See `target/review-evidence/` for reports, artifact hashes and raw command output.
 
-```bash
-cargo test
-```
+For a quicker native Soroban host run, use `cargo run --locked -- compare`. Use `conformance --snapshot STATE.json --case CASE.json` to test an initialized oracle from your own ledger state. Use `verify-feed` to measure TWAP and jitter by asset.
 
-## License
+- [CLI commands and snapshot format](docs/CLI_GUIDE.md)
+- [Protocol assumptions and risk policy](docs/SPEC_VS_POLICY.md)
+- [Verification evidence and limitations](docs/EVIDENCE.md)
+- [Reflector Testnet and Script3 results](docs/EXTERNAL_VALIDATION.md)
 
-Apache-2.0 OR MIT
+## Contribute
+
+Run the verification script before proposing a change. Include the affected SEP-40 method or policy, reproduction inputs, the expected outcome, and the report. Useful contributions include snapshot acquisition for published oracles, more compatibility cases with pinned WASM, and a pinned Blend pool fixture that verifies storage and balances.
+
+For sensitive findings, use the repository's private vulnerability reporting form if available or contact the maintainer using the address in `Cargo.toml`.
+
+## Licensing
+
+Package metadata declares Apache-2.0 OR MIT. The repository has no first-party license files. Script3's vendored material includes its upstream MIT license.

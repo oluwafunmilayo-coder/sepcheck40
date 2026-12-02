@@ -1,38 +1,63 @@
 use crate::host_oracle::{
-    LendingConsumerContract, LendingConsumerContractClient, Sep40OracleContract,
-    Sep40OracleContractClient, VulnerableLendingConsumer, VulnerableLendingConsumerClient,
+    BorrowError, HostAsset, HostPriceData, LendingConsumerContract, LendingConsumerContractClient,
+    Position, Sep40OracleContract, Sep40OracleContractClient,
 };
+use sep_40_oracle::testutils::{Asset as MockAsset, MockPriceOracleClient, MockPriceOracleWASM};
 use serde::{Deserialize, Serialize};
-use soroban_sdk::{symbol_short, testutils::Ledger, Env};
+use soroban_sdk::{
+    symbol_short, testutils::EnvTestConfig, testutils::Ledger, vec, xdr::ScVal, Address, Env,
+    Error, IntoVal, Symbol, TryFromVal, Val, Vec,
+};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ComparativeAuditReport {
-    pub safe_consumer_blocked_stale: bool,
-    pub vulnerable_consumer_exploited: bool,
-    pub divergence_proven: bool,
-}
-
-impl ComparativeAuditReport {
-    pub fn to_markdown(&self) -> String {
-        format!(
-            "# SEP-40 Comparative Consumer Audit\n\n- **Safe Consumer Blocked Stale Quote:** {}\n- **Vulnerable Consumer Exploited:** {}\n- **Divergence Proven:** {}\n",
-            self.safe_consumer_blocked_stale,
-            self.vulnerable_consumer_exploited,
-            self.divergence_proven
-        )
-    }
-}
+const NOW: u64 = 1_700_000_100;
+const MAX_AGE: u64 = 300;
+const RESOLUTION: u32 = 300;
+const DECIMALS: u32 = 2;
+const STELLAR_ASSET: &str = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OracleResilienceOutcome {
     pub scenario: String,
     pub passed: bool,
     pub detail: String,
+    #[serde(skip_serializing_if = "std::vec::Vec::is_empty", default)]
+    pub states: std::vec::Vec<ConsumerObservation>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConsumerObservation {
+    pub policy_enforced: bool,
+    pub expected: String,
+    pub result: String,
+    pub before: PositionObservation,
+    pub after: PositionObservation,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PositionObservation {
+    pub debt: String,
+    pub collateral_value: String,
+    pub valuations: u32,
+}
+
+impl From<&Position> for PositionObservation {
+    fn from(position: &Position) -> Self {
+        Self {
+            debt: position.debt.to_string(),
+            collateral_value: position.collateral_value.to_string(),
+            valuations: position.valuations,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OracleResilienceReport {
-    pub outcomes: Vec<OracleResilienceOutcome>,
+    pub schema_version: u32,
+    pub backend: String,
+    pub protocol_version: u32,
+    pub ledger_sequence: u32,
+    pub ledger_timestamp: u64,
+    pub outcomes: std::vec::Vec<OracleResilienceOutcome>,
 }
 
 impl OracleResilienceReport {
@@ -43,195 +68,423 @@ impl OracleResilienceReport {
     pub fn to_markdown(&self) -> String {
         let status = if self.all_passed() { "PASS" } else { "FAIL" };
         let mut out = format!(
-            "# SEP-40 Oracle Resilience Report\n\n- **Status:** {}\n- **Scenarios:** {}\n\n| Scenario | Status | Detail |\n| :--- | :---: | :--- |\n",
-            status,
-            self.outcomes.len()
+            "# Soroban host verification\n\n- **Status:** {status}\n- **Backend:** {}\n- **Ledger timestamp:** {}\n",
+            self.backend, self.ledger_timestamp
         );
-        for o in &self.outcomes {
-            let s = if o.passed { "PASS" } else { "FAIL" };
-            out.push_str(&format!("| `{}` | {} | {} |\n", o.scenario, s, o.detail));
+        for outcome in &self.outcomes {
+            let status = if outcome.passed { "PASS" } else { "FAIL" };
+            out.push_str(&format!(
+                "\n## {} ({status})\n\n{:?}\n",
+                outcome.scenario, outcome.detail
+            ));
         }
         out
     }
 }
 
-/// Real Soroban host resilience harness that deploys a SEP-40 oracle contract and a
-/// consuming DeFi lending contract, then injects adversarial oracle faults.
+/// One invocation and its expected result, encoded with the upstream SEP-40 types.
+pub struct ContractProbe {
+    pub scenario: String,
+    pub method: Symbol,
+    pub args: Vec<Val>,
+    pub expected: Val,
+}
+
+/// Executes typed expectations against any contract already loaded in the supplied host.
+pub fn run_contract_probes(
+    env: &Env,
+    contract: &Address,
+    backend: &str,
+    probes: &[ContractProbe],
+) -> OracleResilienceReport {
+    let outcomes = probes
+        .iter()
+        .map(|probe| {
+            let expected = ScVal::try_from_val(env, &probe.expected);
+            let (passed, observed) = match env.try_invoke_contract::<Val, Error>(
+                contract,
+                &probe.method,
+                probe.args.clone(),
+            ) {
+                Ok(Ok(value)) => match ScVal::try_from_val(env, &value) {
+                    Ok(actual) => (expected.as_ref() == Ok(&actual), format!("{actual:?}")),
+                    Err(error) => (
+                        false,
+                        format!("checker could not export return value: {error:?}"),
+                    ),
+                },
+                Ok(Err(error)) => (
+                    false,
+                    format!("checker could not decode return value: {error:?}"),
+                ),
+                Err(Ok(error)) if error.is_type(soroban_sdk::xdr::ScErrorType::Contract) => {
+                    (false, format!("contract error: {error:?}"))
+                }
+                Err(error) => (false, format!("host invocation error: {error:?}")),
+            };
+            OracleResilienceOutcome {
+                scenario: probe.scenario.clone(),
+                passed,
+                states: std::vec::Vec::new(),
+                detail: format!(
+                    "call {:?}{:?}, expected {expected:?}, observed {observed}",
+                    probe.method, probe.args
+                ),
+            }
+        })
+        .collect();
+    OracleResilienceReport {
+        schema_version: 1,
+        protocol_version: env.ledger().get().protocol_version,
+        ledger_sequence: env.ledger().sequence(),
+        backend: backend.to_string(),
+        ledger_timestamp: env.ledger().timestamp(),
+        outcomes,
+    }
+}
+
 pub struct SorobanOracleRunner;
 
+fn test_env() -> Env {
+    let env = Env::new_with_config(EnvTestConfig {
+        capture_snapshot_at_drop: false,
+    });
+    env.ledger().with_mut(|ledger| ledger.timestamp = NOW);
+    env
+}
+
+fn assets(env: &Env) -> (HostAsset, HostAsset, HostAsset, HostAsset) {
+    (
+        HostAsset::Other(symbol_short!("BTC")),
+        HostAsset::Stellar(Address::from_str(env, STELLAR_ASSET)),
+        HostAsset::Other(symbol_short!("EMPTY")),
+        HostAsset::Other(symbol_short!("UNKNOWN")),
+    )
+}
+
+fn fixture_oracle(env: &Env, wasm: Option<&[u8]>, listed: Vec<HostAsset>) -> Address {
+    let args = (listed, DECIMALS, RESOLUTION);
+    match wasm {
+        Some(wasm) => env.register(wasm, args),
+        None => env.register(Sep40OracleContract, args),
+    }
+}
+
 impl SorobanOracleRunner {
-    pub fn run_resilience_suite() -> OracleResilienceReport {
-        let env = Env::default();
-        env.ledger().with_mut(|l| l.timestamp = 1_000_000);
-
-        let oracle_id = env.register(Sep40OracleContract, ());
-        let oracle = Sep40OracleContractClient::new(&env, &oracle_id);
-        oracle.init(&14, &300);
-
-        let consumer_id = env.register(LendingConsumerContract, ());
-        let consumer = LendingConsumerContractClient::new(&env, &consumer_id);
-
-        let xlm = symbol_short!("XLM");
-        let mut outcomes = Vec::new();
-
-        // 1. Healthy quote -> borrow succeeds
-        oracle.set_price(&xlm, &120_000_000_000_000, &999_950);
-        let healthy = consumer.safe_borrow_limit(&oracle_id, &xlm, &100, &300);
-        outcomes.push(OracleResilienceOutcome {
-            scenario: "healthy_price_quote".to_string(),
-            passed: healthy == Some(6_000_000_000_000_000),
-            detail: "lending consumer computes 50% LTV borrow limit on fresh quote".to_string(),
-        });
-
-        // 2. Stale price fault (> 300s old) -> consumer must safely reject
-        oracle.set_price(&xlm, &120_000_000_000_000, &999_000);
-        let stale = consumer.safe_borrow_limit(&oracle_id, &xlm, &100, &300);
-        outcomes.push(OracleResilienceOutcome {
-            scenario: "stale_price_fault_rejected".to_string(),
-            passed: stale.is_none(),
-            detail: "lending consumer rejected borrow when oracle timestamp exceeded max_age".to_string(),
-        });
-
-        // 3. Zero / negative price fault -> consumer must safely reject
-        oracle.set_price(&xlm, &0, &999_990);
-        let zero = consumer.safe_borrow_limit(&oracle_id, &xlm, &100, &300);
-        outcomes.push(OracleResilienceOutcome {
-            scenario: "zero_price_fault_rejected".to_string(),
-            passed: zero.is_none(),
-            detail: "lending consumer rejected borrow on zero price fault".to_string(),
-        });
-
-        // 4. Missing asset quote -> consumer must safely reject
-        let missing = consumer.safe_borrow_limit(&oracle_id, &symbol_short!("NOASSET"), &100, &300);
-        outcomes.push(OracleResilienceOutcome {
-            scenario: "missing_quote_rejected".to_string(),
-            passed: missing.is_none(),
-            detail: "lending consumer rejected borrow when asset has no oracle price".to_string(),
-        });
-
-        OracleResilienceReport { outcomes }
+    pub fn run_sep40_interface_suite() -> OracleResilienceReport {
+        Self::run_interface(None, false)
     }
 
-    /// Run a comparative audit executing both the safe and vulnerable lending consumers
-    /// against the exact same stale oracle quote in a real Soroban host.
-    pub fn run_comparative_audit() -> ComparativeAuditReport {
-        let env = Env::default();
-        env.ledger().with_mut(|l| l.timestamp = 2_000_000);
+    pub fn run_interface(wasm: Option<&[u8]>, script3: bool) -> OracleResilienceReport {
+        let env = test_env();
+        let (other, stellar, empty, unknown) = assets(&env);
+        let base = HostAsset::Other(symbol_short!("USD"));
+        let listed = vec![&env, other.clone(), stellar.clone(), empty.clone()];
+        let older = HostPriceData {
+            price: 175,
+            timestamp: NOW - 300,
+        };
+        let newest = HostPriceData {
+            price: 200,
+            timestamp: NOW,
+        };
+        let stellar_quote = HostPriceData {
+            price: 1_000,
+            timestamp: NOW,
+        };
 
-        let oracle_id = env.register(Sep40OracleContract, ());
-        let oracle = Sep40OracleContractClient::new(&env, &oracle_id);
-        oracle.init(&14, &300);
+        let (id, backend) = if script3 {
+            let id = env.register(MockPriceOracleWASM, ());
+            let oracle = MockPriceOracleClient::new(&env, &id);
+            use soroban_sdk::testutils::Address as _;
+            let admin = Address::generate(&env);
+            let listed_val: Val = listed.into_val(&env);
+            oracle.mock_all_auths().set_data(
+                &admin,
+                &MockAsset::Other(symbol_short!("USD")),
+                &Vec::<MockAsset>::try_from_val(&env, &listed_val).unwrap(),
+                &DECIMALS,
+                &RESOLUTION,
+            );
+            oracle.mock_all_auths().set_price(
+                &vec![&env, older.price, stellar_quote.price],
+                &older.timestamp,
+            );
+            oracle.mock_all_auths().set_price(
+                &vec![&env, newest.price, stellar_quote.price],
+                &newest.timestamp,
+            );
+            (id, "script3-v1.4.0-wasm")
+        } else {
+            let id = fixture_oracle(&env, wasm, listed.clone());
+            let writer = Sep40OracleContractClient::new(&env, &id);
+            writer.set_price(&other, &newest.price, &newest.timestamp);
+            writer.set_price(&other, &older.price, &older.timestamp);
+            writer.set_price(&stellar, &stellar_quote.price, &stellar_quote.timestamp);
+            (
+                id,
+                if wasm.is_some() {
+                    "local-wasm"
+                } else {
+                    "local-native"
+                },
+            )
+        };
 
-        let xlm = symbol_short!("XLM");
-        oracle.set_price(&xlm, &500_000_000_000_000, &1_990_000); // Stale (> 300s)
+        let mut probes = std::vec::Vec::new();
+        macro_rules! probe {
+            ($name:literal, $method:literal, $expected:expr $(, $arg:expr)*) => {
+                probes.push(ContractProbe {
+                    scenario: $name.into(), method: Symbol::new(&env, $method),
+                    args: vec![&env $(, $arg.into_val(&env))*],
+                    expected: $expected.into_val(&env),
+                })
+            };
+        }
+        probe!("base", "base", base);
+        probe!("assets", "assets", listed);
+        probe!("decimals", "decimals", DECIMALS);
+        probe!("resolution", "resolution", RESOLUTION);
+        probe!("lastprice_other", "lastprice", Some(newest.clone()), other);
+        probe!(
+            "lastprice_stellar",
+            "lastprice",
+            Some(stellar_quote.clone()),
+            stellar
+        );
+        probe!(
+            "price_stellar",
+            "price",
+            Some(stellar_quote.clone()),
+            stellar,
+            NOW
+        );
+        probe!(
+            "prices_stellar",
+            "prices",
+            Some(vec![&env, stellar_quote]),
+            stellar,
+            1u32
+        );
+        probe!(
+            "price_exact",
+            "price",
+            Some(older.clone()),
+            other,
+            older.timestamp
+        );
+        probe!(
+            "price_inside_bucket",
+            "price",
+            Some(older.clone()),
+            other,
+            older.timestamp + 299
+        );
+        probe!(
+            "price_missing_bucket",
+            "price",
+            None::<HostPriceData>,
+            other,
+            NOW + 300
+        );
+        probe!(
+            "prices_one",
+            "prices",
+            Some(vec![&env, newest.clone()]),
+            other,
+            1u32
+        );
+        probe!(
+            "prices_descending",
+            "prices",
+            Some(vec![&env, newest, older]),
+            other,
+            2u32
+        );
+        for (name, asset) in [("unknown_asset", unknown), ("empty_history", empty)] {
+            for (method, args) in [
+                ("lastprice", vec![&env, asset.into_val(&env)]),
+                (
+                    "price",
+                    vec![&env, asset.into_val(&env), NOW.into_val(&env)],
+                ),
+                (
+                    "prices",
+                    vec![&env, asset.into_val(&env), 1u32.into_val(&env)],
+                ),
+            ] {
+                probes.push(ContractProbe {
+                    scenario: format!("{method}_{name}"),
+                    method: Symbol::new(&env, method),
+                    args,
+                    expected: Val::VOID.into(),
+                });
+            }
+        }
+        run_contract_probes(&env, &id, backend, &probes)
+    }
 
-        let safe_id = env.register(LendingConsumerContract, ());
-        let safe = LendingConsumerContractClient::new(&env, &safe_id);
-        let safe_blocked = safe.safe_borrow_limit(&oracle_id, &xlm, &100, &300).is_none();
+    pub fn run_resilience_suite() -> OracleResilienceReport {
+        Self::run_consumer_suite(None, None, false)
+    }
 
-        let vuln_id = env.register(VulnerableLendingConsumer, ());
-        let vuln = VulnerableLendingConsumerClient::new(&env, &vuln_id);
-        let vuln_exploited = vuln.unsafe_borrow_limit(&oracle_id, &xlm, &100).is_some();
+    pub fn run_comparative_audit() -> OracleResilienceReport {
+        Self::run_consumer_suite(None, None, true)
+    }
 
-        ComparativeAuditReport {
-            safe_consumer_blocked_stale: safe_blocked,
-            vulnerable_consumer_exploited: vuln_exploited,
-            divergence_proven: safe_blocked && vuln_exploited,
+    pub fn run_consumer_suite(
+        oracle_wasm: Option<&[u8]>,
+        consumer_wasm: Option<&[u8]>,
+        compare: bool,
+    ) -> OracleResilienceReport {
+        let env = test_env();
+        let (asset, _, _, _) = assets(&env);
+        let cases = [
+            (
+                "healthy_price_quote",
+                Some((200, NOW)),
+                8_000,
+                Ok(20_000),
+                Ok(20_000),
+            ),
+            (
+                "freshness_boundary",
+                Some((200, NOW - MAX_AGE)),
+                8_000,
+                Ok(20_000),
+                Ok(20_000),
+            ),
+            (
+                "stale_price_fault_rejected",
+                Some((200, NOW - 600)),
+                8_000,
+                Err(BorrowError::StaleQuote),
+                Ok(20_000),
+            ),
+            (
+                "zero_price_fault_rejected",
+                Some((0, NOW)),
+                0,
+                Err(BorrowError::NonPositiveQuote),
+                Ok(0),
+            ),
+            (
+                "negative_price_fault_rejected",
+                Some((-1, NOW)),
+                0,
+                Err(BorrowError::NonPositiveQuote),
+                Err(BorrowError::InsufficientCollateral),
+            ),
+            (
+                "future_quote_rejected",
+                Some((200, NOW + 300)),
+                8_000,
+                Err(BorrowError::FutureQuote),
+                Ok(20_000),
+            ),
+            (
+                "missing_quote_rejected",
+                None,
+                8_000,
+                Err(BorrowError::MissingQuote),
+                Err(BorrowError::MissingQuote),
+            ),
+            (
+                "arithmetic_overflow_rejected",
+                Some((i128::MAX, NOW)),
+                8_000,
+                Err(BorrowError::Arithmetic),
+                Err(BorrowError::Arithmetic),
+            ),
+        ];
+        let mut outcomes = std::vec::Vec::new();
+        for (scenario, quote, draw, safe_expectation, control_expectation) in cases {
+            let id = fixture_oracle(&env, oracle_wasm, vec![&env, asset.clone()]);
+            if let Some((price, timestamp)) = quote {
+                Sep40OracleContractClient::new(&env, &id).set_price(&asset, &price, &timestamp);
+            }
+            let mut passed = true;
+            let mut states = std::vec::Vec::new();
+            let mut detail =
+                format!("asset=Other(BTC); quote={quote:?}; draw={draw}; max_age={MAX_AGE}");
+            for (enforce, expected) in [(true, safe_expectation), (false, control_expectation)] {
+                if !enforce && !compare {
+                    continue;
+                }
+                let args = (&id, &asset, enforce, MAX_AGE);
+                let consumer_id = match consumer_wasm {
+                    Some(wasm) => env.register(wasm, args),
+                    None => env.register(LendingConsumerContract, args),
+                };
+                let consumer = LendingConsumerContractClient::new(&env, &consumer_id);
+                let mut initial = Position {
+                    debt: 0,
+                    collateral_value: 0,
+                    valuations: 0,
+                };
+                if quote == Some((0, NOW)) {
+                    let oracle = Sep40OracleContractClient::new(&env, &id);
+                    oracle.set_price(&asset, &200, &NOW);
+                    initial.collateral_value = 20_000;
+                    initial.valuations = 1;
+                    passed &= matches!(consumer.try_assess(&0), Ok(Ok(value)) if value == initial);
+                    oracle.set_price(&asset, &0, &NOW);
+                }
+                let before = consumer.position();
+                let actual = consumer.try_assess(&draw);
+                let after = consumer.position();
+                let expected_after = expected.map_or_else(
+                    |_| before.clone(),
+                    |collateral_value| Position {
+                        collateral_value,
+                        debt: draw,
+                        valuations: initial.valuations + 1,
+                    },
+                );
+                let expected_result = expected.map(|_| expected_after.clone());
+                let correct_result = match (&actual, &expected_result) {
+                    (Ok(Ok(actual)), Ok(expected)) => actual == expected,
+                    (Err(Ok(actual)), Err(expected)) => actual == expected,
+                    _ => false,
+                };
+                passed &= correct_result && before == initial && after == expected_after;
+                states.push(ConsumerObservation {
+                    policy_enforced: enforce,
+                    result: format!("{actual:?}"),
+                    expected: format!("{expected_result:?}"),
+                    before: (&before).into(),
+                    after: (&after).into(),
+                });
+                detail.push_str(&format!(
+                    "; policy_enforced={enforce}; expected={expected_result:?}; returned={actual:?}; before={before:?}; after={after:?}"
+                ));
+            }
+            outcomes.push(OracleResilienceOutcome {
+                scenario: scenario.into(),
+                states,
+                passed,
+                detail,
+            });
+        }
+        OracleResilienceReport {
+            schema_version: 1,
+            protocol_version: env.ledger().get().protocol_version,
+            ledger_sequence: env.ledger().sequence(),
+            backend: format!(
+                "oracle={}, consumer={}",
+                backend_name(oracle_wasm),
+                backend_name(consumer_wasm)
+            ),
+            ledger_timestamp: NOW,
+            outcomes,
         }
     }
+}
 
-    /// Verify all 7 official SEP-40 interface methods (`base`, `assets`, `decimals`, `resolution`,
-    /// `lastprice`, `price`, `prices`) against a real deployed `Sep40OracleContract` inside `soroban_sdk::Env`.
-    pub fn run_sep40_interface_suite() -> OracleResilienceReport {
-        let env = Env::default();
-        env.ledger().with_mut(|l| l.timestamp = 1_700_000_900);
-
-        let oracle_id = env.register(Sep40OracleContract, ());
-        let oracle = Sep40OracleContractClient::new(&env, &oracle_id);
-        oracle.init(&14, &300);
-
-        let xlm = symbol_short!("XLM");
-        let usdc = symbol_short!("USDC");
-        oracle.set_price(&xlm, &110_000_000_000_000, &1_700_000_000);
-        oracle.set_price(&xlm, &115_000_000_000_000, &1_700_000_300);
-        oracle.set_price(&xlm, &120_000_000_000_000, &1_700_000_600);
-        oracle.set_price(&usdc, &100_000_000_000_000, &1_700_000_600);
-
-        let mut outcomes = Vec::new();
-
-        // 1. base()
-        let base_ok = oracle.base() == symbol_short!("USD");
-        outcomes.push(OracleResilienceOutcome {
-            scenario: "sep40_base".to_string(),
-            passed: base_ok,
-            detail: "base() returns configured quote currency symbol (USD)".to_string(),
-        });
-
-        // 2. assets()
-        let listed = oracle.assets();
-        let assets_ok = listed.len() == 2 && listed.contains(&xlm) && listed.contains(&usdc);
-        outcomes.push(OracleResilienceOutcome {
-            scenario: "sep40_assets".to_string(),
-            passed: assets_ok,
-            detail: "assets() enumerates all quoted assets (XLM, USDC)".to_string(),
-        });
-
-        // 3. decimals()
-        let dec_ok = oracle.decimals() == 14;
-        outcomes.push(OracleResilienceOutcome {
-            scenario: "sep40_decimals".to_string(),
-            passed: dec_ok,
-            detail: "decimals() returns configured precision (14)".to_string(),
-        });
-
-        // 4. resolution()
-        let res_ok = oracle.resolution() == 300;
-        outcomes.push(OracleResilienceOutcome {
-            scenario: "sep40_resolution".to_string(),
-            passed: res_ok,
-            detail: "resolution() returns update cadence in seconds (300)".to_string(),
-        });
-
-        // 5. lastprice(asset)
-        let last = oracle.lastprice(&xlm);
-        let last_ok = last
-            .as_ref()
-            .map(|p| p.price == 120_000_000_000_000 && p.timestamp == 1_700_000_600)
-            .unwrap_or(false);
-        outcomes.push(OracleResilienceOutcome {
-            scenario: "sep40_lastprice".to_string(),
-            passed: last_ok,
-            detail: "lastprice(XLM) returns latest recorded quote and timestamp".to_string(),
-        });
-
-        // 6. price(asset, timestamp)
-        let hist = oracle.price(&xlm, &1_700_000_450);
-        let price_ok = hist
-            .as_ref()
-            .map(|p| p.price == 115_000_000_000_000 && p.timestamp == 1_700_000_300)
-            .unwrap_or(false);
-        outcomes.push(OracleResilienceOutcome {
-            scenario: "sep40_price_at_timestamp".to_string(),
-            passed: price_ok,
-            detail: "price(XLM, ts) returns latest observation at or before requested timestamp".to_string(),
-        });
-
-        // 7. prices(asset, records)
-        let series = oracle.prices(&xlm, &2);
-        let prices_ok = series
-            .as_ref()
-            .map(|v| {
-                v.len() == 2
-                    && v.get(0).map(|p| p.timestamp) == Some(1_700_000_600)
-                    && v.get(1).map(|p| p.timestamp) == Some(1_700_000_300)
-            })
-            .unwrap_or(false);
-        outcomes.push(OracleResilienceOutcome {
-            scenario: "sep40_prices_window".to_string(),
-            passed: prices_ok,
-            detail: "prices(XLM, 2) returns reverse-chronological historical ticks bounded by records".to_string(),
-        });
-
-        OracleResilienceReport { outcomes }
+fn backend_name(wasm: Option<&[u8]>) -> &'static str {
+    if wasm.is_some() {
+        "wasm"
+    } else {
+        "native"
     }
 }

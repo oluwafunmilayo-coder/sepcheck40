@@ -17,20 +17,13 @@ impl JitterAnalyzer {
             return None;
         }
 
-        let mut intervals = Vec::with_capacity(timestamps.len() - 1);
-        for window in timestamps.windows(2) {
-            if window[1] >= window[0] {
-                intervals.push(window[1] - window[0]);
-            }
-        }
-
-        if intervals.is_empty() {
-            return None;
-        }
-
+        let intervals: Vec<u64> = timestamps
+            .windows(2)
+            .map(|window| window[1].checked_sub(window[0]).filter(|&gap| gap > 0))
+            .collect::<Option<_>>()?;
         let count = intervals.len();
-        let sum: u64 = intervals.iter().sum();
-        let mean = sum as f64 / count as f64;
+        let span = timestamps.last()? - timestamps.first()?;
+        let mean = span as f64 / count as f64;
 
         let max = *intervals.iter().max().unwrap();
         let min = *intervals.iter().min().unwrap();

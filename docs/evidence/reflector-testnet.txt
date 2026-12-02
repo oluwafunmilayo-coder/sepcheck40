@@ -1,0 +1,76 @@
+2026-12-02T02:14:03Z
+stellar 28.1.0 (c0f4d0da891bbf214c08b8c5035ae6db80e9a3bd)
+stellar-xdr 28.0.0 (d0f1330e43c3a2c0c616da30698b24140d4eea72)
+xdr (9c9c145953e80990d6ff1ae3a6a973a0ce6d0694)
+Fetched wasm SHA-256
+25fc306065cbb9b05461db78ec259802cb916053ba5b3ab911b0a72dd1a81439  /tmp/sepcheck40-reflector-testnet.wasm
+
+$ stellar contract invoke --network testnet --id CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63 --source-account GAZVISCPFN5C7FIXKMONAPGXWTVCM5K3MZ2QIISGMY2NFKLCGFJ3QWDH --send=no --no-cache -- base
+{"Other":"USD"}
+exit=0
+
+$ stellar contract invoke --network testnet --id CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63 --source-account GAZVISCPFN5C7FIXKMONAPGXWTVCM5K3MZ2QIISGMY2NFKLCGFJ3QWDH --send=no --no-cache -- assets
+[{"Other":"BTC"},{"Other":"ETH"},{"Other":"USDT"},{"Other":"XRP"},{"Other":"SOL"},{"Other":"USDC"},{"Other":"ADA"},{"Other":"AVAX"},{"Other":"DOT"},{"Other":"MATIC"},{"Other":"LINK"},{"Other":"DAI"},{"Other":"ATOM"},{"Other":"XLM"},{"Other":"UNI"},{"Other":"EURC"}]
+exit=0
+
+$ stellar contract invoke --network testnet --id CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63 --source-account GAZVISCPFN5C7FIXKMONAPGXWTVCM5K3MZ2QIISGMY2NFKLCGFJ3QWDH --send=no --no-cache -- decimals
+14
+exit=0
+
+$ stellar contract invoke --network testnet --id CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63 --source-account GAZVISCPFN5C7FIXKMONAPGXWTVCM5K3MZ2QIISGMY2NFKLCGFJ3QWDH --send=no --no-cache -- resolution
+300
+exit=0
+
+$ stellar contract invoke --network testnet --id CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63 --source-account GAZVISCPFN5C7FIXKMONAPGXWTVCM5K3MZ2QIISGMY2NFKLCGFJ3QWDH --send=no --no-cache -- lastprice --asset \{\"Other\":\"BTC\"\}
+{"price":"6123688549625527874","timestamp":1796127300}
+exit=0
+
+$ stellar contract invoke --network testnet --id CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63 --source-account GAZVISCPFN5C7FIXKMONAPGXWTVCM5K3MZ2QIISGMY2NFKLCGFJ3QWDH --send=no --no-cache -- prices --asset \{\"Other\":\"BTC\"\} --records 2
+[{"price":"6123688549625527874","timestamp":1796127300},{"price":"6121299522618476852","timestamp":1796127000},{"price":"6118053833129643264","timestamp":1796126700}]
+exit=0
+
+$ stellar contract invoke --network testnet --id CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63 --source-account GAZVISCPFN5C7FIXKMONAPGXWTVCM5K3MZ2QIISGMY2NFKLCGFJ3QWDH --send=no --no-cache -- price --asset \{\"Other\":\"BTC\"\} --timestamp 1
+null
+exit=0
+
+$ stellar contract invoke --network testnet --id CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63 --source-account GAZVISCPFN5C7FIXKMONAPGXWTVCM5K3MZ2QIISGMY2NFKLCGFJ3QWDH --send=no --no-cache -- lastprice --asset \{\"Other\":\"UNKNOWN_SEPCHECK40\"\}
+null
+exit=0
+2026-12-02T02:24:52Z
+
+Latest ledger before simulations
+{"jsonrpc":"2.0","id":1,"result":{"id":"509aec79b46104ff4a22aa521426ba355a61d5325eb7821cbb58c42f2fb97f5b","protocolVersion":30,"sequence":6030930,"closeTime":"1796178296"}} [unrelated ledger XDR fields omitted]
+exit=0
+
+$ stellar contract invoke --network testnet --id CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63 --source-account GAZVISCPFN5C7FIXKMONAPGXWTVCM5K3MZ2QIISGMY2NFKLCGFJ3QWDH --send=no --no-cache -- price --asset \{\"Other\":\"BTC\"\} --timestamp 1796127300
+{"price":"6123688549625527874","timestamp":1796127300}
+exit=0
+
+$ stellar contract invoke --network testnet --id CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63 --source-account GAZVISCPFN5C7FIXKMONAPGXWTVCM5K3MZ2QIISGMY2NFKLCGFJ3QWDH --send=no --no-cache -- prices --asset \{\"Other\":\"BTC\"\} --records 1
+[{"price":"6123688549625527874","timestamp":1796127300},{"price":"6121299522618476852","timestamp":1796127000}]
+exit=0
+
+$ stellar contract invoke --network testnet --id CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63 --source-account GAZVISCPFN5C7FIXKMONAPGXWTVCM5K3MZ2QIISGMY2NFKLCGFJ3QWDH --send=no --no-cache -- price --asset \{\"Other\":\"UNKNOWN_SEPCHECK40\"\} --timestamp 1796127300
+null
+exit=0
+
+$ stellar contract invoke --network testnet --id CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63 --source-account GAZVISCPFN5C7FIXKMONAPGXWTVCM5K3MZ2QIISGMY2NFKLCGFJ3QWDH --send=no --no-cache -- prices --asset \{\"Other\":\"UNKNOWN_SEPCHECK40\"\} --records 2
+null
+exit=0
+
+$ stellar contract invoke --network testnet --id CAVLP5DH2GJPZMVO7IJY4CVOD5MWEFTJFVPD2YY2FQXOQHRGHK4D6HLP --source-account GAZVISCPFN5C7FIXKMONAPGXWTVCM5K3MZ2QIISGMY2NFKLCGFJ3QWDH --send=no --no-cache -- base
+{"Stellar":"CA2E53VHFZ6YSWQIEIPBXJQGT6VW3VKWWZO555XKRQXYJ63GEBJJGHY7"}
+exit=0
+
+$ stellar contract invoke --network testnet --id CAVLP5DH2GJPZMVO7IJY4CVOD5MWEFTJFVPD2YY2FQXOQHRGHK4D6HLP --source-account GAZVISCPFN5C7FIXKMONAPGXWTVCM5K3MZ2QIISGMY2NFKLCGFJ3QWDH --send=no --no-cache -- lastprice --asset \{\"Stellar\":\"CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC\"\}
+null
+exit=0
+
+Latest ledger after simulations
+{"jsonrpc":"2.0","id":1,"result":{"id":"098311b31103a0b12b5984f1d95dbedb191ac3f91f0c169a8463af2707a8f9bd","protocolVersion":30,"sequence":6030932,"closeTime":"1796178306"}} [unrelated ledger XDR fields omitted]
+exit=0
+2026-12-02T02:30:15Z
+
+$ stellar contract invoke --network testnet --id CAVLP5DH2GJPZMVO7IJY4CVOD5MWEFTJFVPD2YY2FQXOQHRGHK4D6HLP --source-account GAZVISCPFN5C7FIXKMONAPGXWTVCM5K3MZ2QIISGMY2NFKLCGFJ3QWDH --send=no --no-cache -- lastprice --asset \{\"Stellar\":\"CA2E53VHFZ6YSWQIEIPBXJQGT6VW3VKWWZO555XKRQXYJ63GEBJJGHY7\"\}
+{"price":"100000000000000","timestamp":1796178600}
+exit=0

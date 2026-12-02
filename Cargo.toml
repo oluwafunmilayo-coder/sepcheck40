@@ -6,8 +6,29 @@ authors = ["Ini <kehindeoluwafunmilayo31@gmail.com>"]
 description = "SEP-40 Decentralized Oracle Conformance and Fault-Injection Testing Suite"
 license = "Apache-2.0 OR MIT"
 
+[workspace]
+members = ["contracts/oracle", "contracts/consumer", "vendor/script3-sep40"]
+default-members = ["."]
+resolver = "2"
+
+[workspace.dependencies]
+soroban-sdk = "=29.0.1"
+sep-40-oracle = { path = "vendor/script3-sep40" }
+
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 thiserror = "2.0"
-soroban-sdk = { version = "29.0.1", features = ["testutils"] }
+soroban-sdk = { workspace = true, features = ["testutils"] }
+sep-40-oracle = { workspace = true, features = ["testutils"] }
+sepcheck40-oracle-fixture = { path = "contracts/oracle", features = ["testutils"] }
+sepcheck40-consumer-fixture = { path = "contracts/consumer", features = ["testutils"] }
+num-bigint = "0.4"
+stellar-strkey = "0.0.16"
+soroban-ledger-snapshot = "=29.0.1"
+
+[dev-dependencies]
+proptest = { version = "=1.11.0", default-features = false, features = ["std"] }
+
+[profile.release]
+overflow-checks = true

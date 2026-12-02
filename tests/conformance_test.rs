@@ -8,18 +8,18 @@ fn test_valid_oracle_metadata() {
         base: Asset::Other("USD".to_string()),
         decimals: 14,
         resolution: 300,
-        assets: vec![
-            Asset::Stellar("CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC".to_string()),
-        ],
+        assets: vec![Asset::Stellar(
+            "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC".to_string(),
+        )],
     };
 
     let report = ConformanceChecker::verify_metadata(&meta);
     assert!(report.is_conformant());
-    assert_eq!(report.passed_checks, 2);
+    assert_eq!(report.passed_checks, 3);
 }
 
 #[test]
-fn test_mutant_oracle_with_invalid_decimal_precision_is_rejected() {
+fn metadata_accepts_all_protocol_decimal_precision() {
     let mutant_metadata = OracleMetadata {
         base: Asset::Other("USD".to_string()),
         decimals: 19,
@@ -28,20 +28,28 @@ fn test_mutant_oracle_with_invalid_decimal_precision_is_rejected() {
     };
 
     let report = ConformanceChecker::verify_metadata(&mutant_metadata);
-    assert!(!report.is_conformant());
-    assert!(report.violations.iter().any(|violation| matches!(
-        violation,
-        ConformanceViolation::InvalidDecimals { decimals: 19 }
-    )));
+    assert!(
+        report.is_conformant(),
+        "SEP-40 leaves precision to providers"
+    );
 }
 
 #[test]
 fn test_compliant_price_feed() {
     let asset = Asset::Other("XLM".to_string());
     let prices = vec![
-        PriceData { price: 125_000, timestamp: 1700000000 },
-        PriceData { price: 125_500, timestamp: 1700000300 },
-        PriceData { price: 126_100, timestamp: 1700000600 },
+        PriceData {
+            price: 125_000,
+            timestamp: 1700000000,
+        },
+        PriceData {
+            price: 125_500,
+            timestamp: 1700000300,
+        },
+        PriceData {
+            price: 126_100,
+            timestamp: 1700000600,
+        },
     ];
 
     let report = ConformanceChecker::verify_price_series(&asset, &prices);
@@ -52,24 +60,42 @@ fn test_compliant_price_feed() {
 fn test_non_monotonic_timestamp_detection() {
     let asset = Asset::Other("XLM".to_string());
     let valid_prices = vec![
-        PriceData { price: 125_000, timestamp: 1700000000 },
-        PriceData { price: 125_500, timestamp: 1700000300 },
-        PriceData { price: 126_100, timestamp: 1700000600 },
+        PriceData {
+            price: 125_000,
+            timestamp: 1700000000,
+        },
+        PriceData {
+            price: 125_500,
+            timestamp: 1700000300,
+        },
+        PriceData {
+            price: 126_100,
+            timestamp: 1700000600,
+        },
     ];
 
     let corrupted = FaultInjector::inject_inverted_timestamps(&valid_prices);
     let report = ConformanceChecker::verify_price_series(&asset, &corrupted);
 
     assert!(!report.is_conformant());
-    assert!(report.violations.iter().any(|v| matches!(v, ConformanceViolation::NonMonotonicTimestamp { .. })));
+    assert!(report
+        .violations
+        .iter()
+        .any(|v| matches!(v, ConformanceViolation::NonMonotonicTimestamp { .. })));
 }
 
 #[test]
 fn test_zero_or_negative_price_detection() {
     let asset = Asset::Other("BTC".to_string());
     let bad_prices = vec![
-        PriceData { price: 0, timestamp: 1700000000 },
-        PriceData { price: -500, timestamp: 1700000300 },
+        PriceData {
+            price: 0,
+            timestamp: 1700000000,
+        },
+        PriceData {
+            price: -500,
+            timestamp: 1700000300,
+        },
     ];
 
     let report = ConformanceChecker::verify_price_series(&asset, &bad_prices);
@@ -80,11 +106,17 @@ fn test_zero_or_negative_price_detection() {
 #[test]
 fn test_price_shock_fault_injection() {
     let prices = vec![
-        PriceData { price: 100_000, timestamp: 1700000000 },
-        PriceData { price: 101_000, timestamp: 1700000300 },
+        PriceData {
+            price: 100_000,
+            timestamp: 1700000000,
+        },
+        PriceData {
+            price: 101_000,
+            timestamp: 1700000300,
+        },
     ];
 
-    let shocked = FaultInjector::inject_price_shock(&prices, 0.20); // 80% flash crash
+    let shocked = FaultInjector::inject_price_shock(&prices, 2_000).unwrap(); // 80% flash crash
     assert_eq!(shocked[0].price, 20_000);
     assert_eq!(shocked[1].price, 20_200);
 }
@@ -92,8 +124,14 @@ fn test_price_shock_fault_injection() {
 #[test]
 fn test_stale_price_freshness_rejection() {
     let now = 1700001000;
-    let fresh_feed = PriceData { price: 100_000, timestamp: 1700000950 }; // 50s old
-    let stale_feed = PriceData { price: 100_000, timestamp: 1700000500 }; // 500s old
+    let fresh_feed = PriceData {
+        price: 100_000,
+        timestamp: 1700000950,
+    }; // 50s old
+    let stale_feed = PriceData {
+        price: 100_000,
+        timestamp: 1700000500,
+    }; // 500s old
 
     let fresh_report = ConformanceChecker::verify_freshness(&fresh_feed, now, 300);
     assert!(fresh_report.is_conformant());
@@ -102,7 +140,10 @@ fn test_stale_price_freshness_rejection() {
     assert!(!stale_report.is_conformant());
     assert!(matches!(
         stale_report.violations[0],
-        ConformanceViolation::StalePrice { age: 500, max_allowed: 300 }
+        ConformanceViolation::StalePrice {
+            age: 500,
+            max_allowed: 300
+        }
     ));
 }
 
@@ -111,23 +152,38 @@ fn test_cross_feed_divergence_detection() {
     let asset = Asset::Other("ETH".to_string());
     // 3 oracle feeds: 2000, 2010, 2015 -> max divergence is (2015-2000)/2000 = 15/2000 = 0.75% = 75 bps
     let feeds_ok = vec![
-        PriceData { price: 2000_000000, timestamp: 1700000000 },
-        PriceData { price: 2010_000000, timestamp: 1700000000 },
-        PriceData { price: 2015_000000, timestamp: 1700000000 },
+        PriceData {
+            price: 2000_000000,
+            timestamp: 1700000000,
+        },
+        PriceData {
+            price: 2010_000000,
+            timestamp: 1700000000,
+        },
+        PriceData {
+            price: 2015_000000,
+            timestamp: 1700000000,
+        },
     ];
     let rep_ok = ConformanceChecker::verify_cross_feed_tolerance(&asset, &feeds_ok, 100); // 100 bps tolerance
     assert!(rep_ok.is_conformant());
 
     // Divergent feed: 2000 vs 2100 -> 500 bps divergence
     let feeds_divergent = vec![
-        PriceData { price: 2000_000000, timestamp: 1700000000 },
-        PriceData { price: 2100_000000, timestamp: 1700000000 },
+        PriceData {
+            price: 2000_000000,
+            timestamp: 1700000000,
+        },
+        PriceData {
+            price: 2100_000000,
+            timestamp: 1700000000,
+        },
     ];
     let rep_err = ConformanceChecker::verify_cross_feed_tolerance(&asset, &feeds_divergent, 100);
     assert!(!rep_err.is_conformant());
     assert!(matches!(
         rep_err.violations[0],
-        ConformanceViolation::PriceDivergenceExceeded { divergence_bps: 500, max_bps: 100 }
+        ConformanceViolation::PriceDivergenceExceeded { ref divergence_bps, max_bps: 100 } if divergence_bps == "500"
     ));
 }
 
@@ -163,35 +219,55 @@ fn test_median_and_divergence_math() {
 
     // Divergence basis points
     let prices = vec![1000, 1050]; // (1050 - 1000) / 1000 = 50 / 1000 = 5% = 500 bps
-    assert_eq!(DecimalNormalizer::compute_divergence_bps(&prices), Some(500));
+    assert_eq!(
+        DecimalNormalizer::compute_divergence_bps(&prices),
+        Some(500)
+    );
 }
 
 #[test]
 fn test_heartbeat_violation_detection() {
     let regular_feed = vec![
-        PriceData { price: 100_000, timestamp: 1000 },
-        PriceData { price: 100_500, timestamp: 1300 }, // 300s gap
+        PriceData {
+            price: 100_000,
+            timestamp: 1000,
+        },
+        PriceData {
+            price: 100_500,
+            timestamp: 1300,
+        }, // 300s gap
     ];
     let rep_ok = ConformanceChecker::verify_heartbeat(&regular_feed, 300);
     assert!(rep_ok.is_conformant());
 
     let delayed_feed = vec![
-        PriceData { price: 100_000, timestamp: 1000 },
-        PriceData { price: 100_500, timestamp: 1500 }, // 500s gap > 300s
+        PriceData {
+            price: 100_000,
+            timestamp: 1000,
+        },
+        PriceData {
+            price: 100_500,
+            timestamp: 1500,
+        }, // 500s gap > 300s
     ];
     let rep_err = ConformanceChecker::verify_heartbeat(&delayed_feed, 300);
     assert!(!rep_err.is_conformant());
     assert!(matches!(
         rep_err.violations[0],
-        ConformanceViolation::HeartbeatExceeded { interval_secs: 500, max_heartbeat: 300 }
+        ConformanceViolation::HeartbeatExceeded {
+            interval_secs: 500,
+            max_heartbeat: 300
+        }
     ));
 }
 
 #[test]
 fn test_conformance_report_json_export() {
-    let mut report = sepcheck40::ConformanceReport::default();
-    report.total_checks = 5;
-    report.passed_checks = 5;
+    let report = sepcheck40::ConformanceReport {
+        total_checks: 5,
+        passed_checks: 5,
+        ..Default::default()
+    };
     let json_str = sepcheck40::export_report_json(&report).unwrap();
     assert!(json_str.contains("\"total_checks\": 5"));
     assert!(json_str.contains("\"passed_checks\": 5"));
@@ -242,14 +318,20 @@ fn test_asset_symbol_normalization() {
 
 #[test]
 fn test_conformance_markdown_scorecard() {
-    let ok_report = sepcheck40::ConformanceReport::default();
+    let ok_report = sepcheck40::ConformanceReport {
+        total_checks: 1,
+        passed_checks: 1,
+        ..Default::default()
+    };
     let md_ok = ok_report.to_markdown_scorecard();
-    assert!(md_ok.contains("Status: **COMPLIANT**"));
+    assert!(md_ok.contains("Status: **PASS**"));
 
     let mut bad_report = sepcheck40::ConformanceReport::default();
-    bad_report.violations.push(sepcheck40::ConformanceViolation::ZeroResolution);
+    bad_report
+        .violations
+        .push(sepcheck40::ConformanceViolation::ZeroResolution);
     let md_bad = bad_report.to_markdown_scorecard();
-    assert!(md_bad.contains("Status: **NON-COMPLIANT**"));
+    assert!(md_bad.contains("Status: **FAIL**"));
     assert!(md_bad.contains("Zero resolution"));
 }
 
@@ -262,7 +344,7 @@ fn test_example_fixtures_oracle_feed_parsing() {
 
     let ticks_json = include_str!("../examples/fixtures/price_ticks.json");
     let ticks: Vec<serde_json::Value> = serde_json::from_str(ticks_json).expect("valid ticks JSON");
-    assert_eq!(ticks.len(), 3);
+    assert_eq!(ticks.len(), 6);
     assert_eq!(ticks[0]["asset"], "USDC");
 }
 
@@ -284,13 +366,18 @@ fn test_spread_validator_threshold_rules() {
 
 #[test]
 fn test_conformance_csv_export_format() {
-    let mut report = sepcheck40::ConformanceReport::default();
-    report.passed_checks = 10;
+    let mut report = sepcheck40::ConformanceReport {
+        total_checks: 10,
+        passed_checks: 10,
+        ..Default::default()
+    };
     let csv = report.to_csv();
     assert!(csv.starts_with("check_category,passed,failed,is_conformant\n"));
     assert!(csv.contains("oracle_conformance,10,0,true"));
 
-    report.violations.push(sepcheck40::ConformanceViolation::ZeroResolution);
+    report
+        .violations
+        .push(sepcheck40::ConformanceViolation::ZeroResolution);
     let csv_bad = report.to_csv();
     assert!(csv_bad.contains("oracle_conformance,10,1,false"));
 }
@@ -300,26 +387,34 @@ fn test_sep40_cli_guide_exists_and_covers_checks() {
     let guide_path = std::path::Path::new("docs/CLI_GUIDE.md");
     assert!(guide_path.exists(), "docs/CLI_GUIDE.md should exist");
     let content = std::fs::read_to_string(guide_path).expect("read CLI_GUIDE.md");
-    assert!(content.contains("# SEP-0040 Oracle Conformance Checker Guide"));
-    assert!(content.contains("--format csv"));
-    assert!(content.contains("Conformance Rules Verified"));
+    assert!(content.contains("# SEPCheck40 CLI"));
+    assert!(content.contains("--format sarif"));
+    assert!(content.contains("verify-metadata"));
 }
 
 #[test]
 fn test_tick_granularity_validation() {
     let asset = sepcheck40::Asset::Stellar("USDC".into());
     let clean_records = vec![
-        sepcheck40::PriceData { price: 100_0000, timestamp: 1000 },
-        sepcheck40::PriceData { price: 100_5000, timestamp: 1060 },
+        sepcheck40::PriceData {
+            price: 100_0000,
+            timestamp: 1000,
+        },
+        sepcheck40::PriceData {
+            price: 100_5000,
+            timestamp: 1060,
+        },
     ];
     // Min tick 1000 (0.1 cent)
     let ok = sepcheck40::ConformanceChecker::verify_tick_granularity(&asset, &clean_records, 1000);
     assert!(ok.is_conformant());
 
-    let fractional_records = vec![
-        sepcheck40::PriceData { price: 100_0001, timestamp: 1000 },
-    ];
-    let bad = sepcheck40::ConformanceChecker::verify_tick_granularity(&asset, &fractional_records, 1000);
+    let fractional_records = vec![sepcheck40::PriceData {
+        price: 100_0001,
+        timestamp: 1000,
+    }];
+    let bad =
+        sepcheck40::ConformanceChecker::verify_tick_granularity(&asset, &fractional_records, 1000);
     assert!(!bad.is_conformant());
     assert_eq!(bad.violations.len(), 1);
 }
@@ -327,12 +422,14 @@ fn test_tick_granularity_validation() {
 #[test]
 fn test_sarif_export_format() {
     let mut report = sepcheck40::ConformanceReport::default();
-    report.violations.push(sepcheck40::ConformanceViolation::ZeroResolution);
+    report
+        .violations
+        .push(sepcheck40::ConformanceViolation::ZeroResolution);
 
     let sarif_json = report.to_sarif();
     assert!(sarif_json.contains("\"version\": \"2.1.0\""));
     assert!(sarif_json.contains("\"name\": \"sepcheck40\""));
-    assert!(sarif_json.contains("\"ruleId\": \"SEP40_001\""));
+    assert!(sarif_json.contains("\"ruleId\": \"ORACLE-INPUT\""));
     assert!(sarif_json.contains("Zero resolution configured"));
 }
 
@@ -348,12 +445,9 @@ fn test_validation_profile_configuration() {
         "max_spread_bps": 200,
         "min_tick": 100
     }"#;
-    let custom: sepcheck40::ValidationProfile = serde_json::from_str(custom_json).expect("parse profile");
+    let custom: sepcheck40::ValidationProfile =
+        serde_json::from_str(custom_json).expect("parse profile");
     assert_eq!(custom.max_staleness_secs, 60);
     assert_eq!(custom.max_spread_bps, 200);
     assert_eq!(custom.min_tick, 100);
 }
-
-
-
-

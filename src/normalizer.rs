@@ -1,3 +1,4 @@
+use num_bigint::BigInt;
 use thiserror::Error;
 
 #[derive(Error, Debug, Clone, PartialEq, Eq)]
@@ -35,7 +36,9 @@ impl DecimalNormalizer {
             let factor = 10_i128
                 .checked_pow(diff)
                 .ok_or(NormalizationError::Overflow)?;
-            price.checked_mul(factor).ok_or(NormalizationError::Overflow)
+            price
+                .checked_mul(factor)
+                .ok_or(NormalizationError::Overflow)
         } else {
             let diff = from_decimals - to_decimals;
             let factor = 10_i128
@@ -58,24 +61,26 @@ impl DecimalNormalizer {
         } else {
             let mid1 = sorted[(len / 2) - 1];
             let mid2 = sorted[len / 2];
-            Some((mid1 + mid2) / 2)
+            ((BigInt::from(mid1) + mid2) / 2u32).try_into().ok()
         }
     }
 
     /// Computes maximum pairwise divergence in basis points (1 bp = 0.01%).
     /// (max - min) / min * 10,000
     pub fn compute_divergence_bps(prices: &[i128]) -> Option<u32> {
+        let (numerator, minimum) = Self::divergence_ratio(prices)?;
+        (numerator / minimum).try_into().ok()
+    }
+
+    pub(crate) fn divergence_ratio(prices: &[i128]) -> Option<(BigInt, i128)> {
         if prices.len() < 2 {
-            return Some(0);
-        }
-        let min_price = *prices.iter().min()?;
-        let max_price = *prices.iter().max()?;
-        if min_price <= 0 {
             return None;
         }
-
-        let diff = (max_price - min_price) as u128;
-        let bps = (diff.saturating_mul(10_000)) / (min_price as u128);
-        Some(bps as u32)
+        let minimum = *prices.iter().min()?;
+        let maximum = *prices.iter().max()?;
+        if minimum <= 0 {
+            return None;
+        }
+        Some((BigInt::from(maximum - minimum) * 10_000u32, minimum))
     }
 }

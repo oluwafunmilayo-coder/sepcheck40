@@ -1,0 +1,558 @@
+Blend source: 895845ff0afb36f4a47d88a139da060d56c6592a
+rustc 1.95.0 (59807616e 2026-04-14)
+$ cargo +1.95.0 test --locked -j 2 -p pool test_load_price
+warning: /tmp/sepcheck40-blend-v1/mocks/mock-pool-factory/Cargo.toml: `dev_dependencies` is deprecated in favor of `dev-dependencies` and will not work in the 2024 edition
+(in the `mock-pool-factory` package)
+warning: /tmp/sepcheck40-blend-v1/backstop/Cargo.toml: `dev_dependencies` is deprecated in favor of `dev-dependencies` and will not work in the 2024 edition
+(in the `backstop` package)
+warning: /tmp/sepcheck40-blend-v1/blend-contract-sdk/Cargo.toml: `dev_dependencies` is deprecated in favor of `dev-dependencies` and will not work in the 2024 edition
+(in the `blend-contract-sdk` package)
+warning: /tmp/sepcheck40-blend-v1/pool/Cargo.toml: `dev_dependencies` is deprecated in favor of `dev-dependencies` and will not work in the 2024 edition
+(in the `pool` package)
+warning: /tmp/sepcheck40-blend-v1/pool-factory/Cargo.toml: `dev_dependencies` is deprecated in favor of `dev-dependencies` and will not work in the 2024 edition
+(in the `pool-factory` package)
+warning: /tmp/sepcheck40-blend-v1/emitter/Cargo.toml: `dev_dependencies` is deprecated in favor of `dev-dependencies` and will not work in the 2024 edition
+(in the `emitter` package)
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded equivalent v1.0.1
+  Downloaded cpufeatures v0.2.9
+  Downloaded cfg-if v1.0.0
+  Downloaded rustc_version v0.4.0
+  Downloaded downcast-rs v1.2.0
+  Downloaded darling_macro v0.20.3
+  Downloaded subtle v2.5.0
+  Downloaded strsim v0.10.0
+  Downloaded spki v0.7.2
+  Downloaded signature v2.1.0
+  Downloaded version_check v0.9.4
+  Downloaded adler v1.0.2
+  Downloaded curve25519-dalek-derive v0.1.0
+  Downloaded num-derive v0.4.1
+  Downloaded either v1.8.1
+  Downloaded itoa v1.0.9
+  Downloaded sep-40-oracle v1.0.0
+  Downloaded sep-41-token v1.0.0
+  Downloaded ctor v0.2.4
+  Downloaded soroban-ledger-snapshot v20.5.0
+  Downloaded time-core v0.1.1
+  Downloaded wasmi_arena v0.4.0
+  Downloaded soroban-fixed-point-math v1.0.0
+  Downloaded soroban-builtin-sdk-macros v20.3.0
+  Downloaded thiserror-impl v1.0.43
+  Downloaded soroban-spec-rust v20.5.0
+  Downloaded soroban-env-macros v20.3.0
+  Downloaded soroban-spec v20.5.0
+  Downloaded autocfg v1.1.0
+  Downloaded num-integer v0.1.45
+  Downloaded rustc-demangle v0.1.23
+  Downloaded platforms v3.1.2
+  Downloaded quote v1.0.33
+  Downloaded semver v1.0.18
+  Downloaded zeroize v1.6.0
+  Downloaded base64ct v1.6.0
+  Downloaded ppv-lite86 v0.2.17
+  Downloaded paste v1.0.14
+  Downloaded ed25519 v2.2.2
+  Downloaded sha2 v0.10.8
+  Downloaded keccak v0.1.4
+  Downloaded iana-time-zone v0.1.57
+  Downloaded thiserror v1.0.43
+  Downloaded serde_with_macros v3.4.0
+  Downloaded ecdsa v0.16.7
+  Downloaded time-macros v0.2.10
+  Downloaded addr2line v0.21.0
+  Downloaded getrandom v0.2.11
+  Downloaded darling v0.20.3
+  Downloaded unicode-ident v1.0.11
+  Downloaded ryu v1.0.15
+  Downloaded ff v0.13.0
+  Downloaded typenum v1.16.0
+  Downloaded smallvec v1.11.0
+  Downloaded once_cell v1.18.0
+  Downloaded const-oid v0.9.4
+  Downloaded soroban-sdk-macros v20.5.0
+  Downloaded num-traits v0.2.17
+  Downloaded miniz_oxide v0.7.1
+  Downloaded serde_derive v1.0.192
+  Downloaded darling_core v0.20.3
+  Downloaded ethnum v1.5.0
+  Downloaded prettyplease v0.2.10
+  Downloaded base64 v0.21.2
+  Downloaded memchr v2.5.0
+  Downloaded indexmap v2.1.0
+  Downloaded backtrace v0.3.69
+  Downloaded cc v1.0.79
+  Downloaded proc-macro2 v1.0.69
+  Downloaded crypto-bigint v0.5.2
+  Downloaded elliptic-curve v0.13.5
+  Downloaded soroban-env-common v20.3.0
+  Downloaded serde v1.0.192
+  Downloaded ed25519-dalek v2.0.0
+  Downloaded num-bigint v0.4.3
+  Downloaded soroban-sdk v20.5.0
+  Downloaded k256 v0.13.1
+  Downloaded der v0.7.7
+  Downloaded libm v0.2.7
+  Downloaded wasmparser v0.88.0
+  Downloaded wasmparser-nostd v0.100.1
+  Downloaded time v0.3.23
+  Downloaded serde_with v3.4.0
+  Downloaded hashbrown v0.14.3
+  Downloaded serde_json v1.0.108
+  Downloaded chrono v0.4.26
+  Downloaded gimli v0.28.1
+  Downloaded syn v2.0.39
+  Downloaded object v0.32.1
+  Downloaded curve25519-dalek v4.1.1
+  Downloaded soroban-env-host v20.3.0
+  Downloaded stellar-xdr v20.1.0
+  Downloaded libc v0.2.150
+    Blocking waiting for file lock on package cache
+   Compiling proc-macro2 v1.0.69
+   Compiling unicode-ident v1.0.11
+   Compiling version_check v0.9.4
+   Compiling serde v1.0.192
+   Compiling autocfg v1.1.0
+   Compiling quote v1.0.33
+   Compiling syn v2.0.39
+   Compiling typenum v1.16.0
+   Compiling serde_json v1.0.108
+   Compiling ryu v1.0.15
+   Compiling itoa v1.0.9
+   Compiling zeroize v1.6.0
+   Compiling cfg-if v1.0.0
+   Compiling generic-array v0.14.7
+   Compiling libc v0.2.150
+   Compiling const-oid v0.9.4
+   Compiling subtle v2.5.0
+   Compiling ident_case v1.0.1
+   Compiling fnv v1.0.7
+   Compiling strsim v0.10.0
+   Compiling darling_core v0.20.3
+   Compiling serde_derive v1.0.192
+   Compiling darling_macro v0.20.3
+   Compiling getrandom v0.2.11
+   Compiling block-buffer v0.10.4
+   Compiling crypto-common v0.1.6
+   Compiling digest v0.10.7
+   Compiling rand_core v0.6.4
+   Compiling darling v0.20.3
+   Compiling thiserror v1.0.43
+   Compiling serde_with_macros v3.4.0
+   Compiling thiserror-impl v1.0.43
+   Compiling crate-git-revision v0.0.6
+   Compiling stellar-strkey v0.0.8
+   Compiling semver v1.0.18
+   Compiling hex v0.4.3
+   Compiling base32 v0.4.0
+   Compiling stellar-xdr v20.1.0
+   Compiling escape-bytes v0.1.1
+   Compiling rustc_version v0.4.0
+   Compiling serde_with v3.4.0
+   Compiling cpufeatures v0.2.9
+   Compiling der v0.7.7
+   Compiling num-traits v0.2.17
+   Compiling either v1.8.1
+   Compiling itertools v0.11.0
+   Compiling base64 v0.13.1
+   Compiling libm v0.2.7
+   Compiling paste v1.0.14
+   Compiling spki v0.7.2
+   Compiling signature v2.1.0
+   Compiling ff v0.13.0
+   Compiling indexmap v1.9.3
+   Compiling platforms v3.1.2
+   Compiling base16ct v0.2.0
+   Compiling memchr v2.5.0
+   Compiling sec1 v0.7.3
+   Compiling curve25519-dalek v4.1.1
+   Compiling group v0.13.0
+   Compiling pkcs8 v0.10.2
+   Compiling crypto-bigint v0.5.2
+   Compiling hmac v0.12.1
+   Compiling derive_arbitrary v1.3.2
+   Compiling num-derive v0.4.1
+   Compiling downcast-rs v1.2.0
+   Compiling static_assertions v1.1.0
+   Compiling ethnum v1.5.0
+   Compiling indexmap-nostd v0.4.0
+   Compiling hashbrown v0.12.3
+   Compiling cc v1.0.79
+   Compiling backtrace v0.3.69
+   Compiling wasmparser-nostd v0.100.1
+   Compiling wasmi_core v0.13.0
+error: failed to build archive at `/tmp/sepcheck40-blend-v1/target/debug/deps/libstellar_xdr-e800345b9666f5e2.rlib`: Disk quota exceeded (os error 122)
+
+error: could not compile `stellar-xdr` (lib) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+exit=101
+
+Retry with a disk-backed build directory and debug info disabled
+rustc 1.81.0 (eeb90cda1 2024-09-04)
+$ env CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=$BLEND_BUILD_DIR cargo +1.81.0 test --locked --offline -j 2 -p pool test_load_price
+warning: /tmp/sepcheck40-blend-v1/blend-contract-sdk/Cargo.toml: `dev_dependencies` is deprecated in favor of `dev-dependencies` and will not work in the 2024 edition
+(in the `blend-contract-sdk` package)
+warning: /tmp/sepcheck40-blend-v1/pool/Cargo.toml: `dev_dependencies` is deprecated in favor of `dev-dependencies` and will not work in the 2024 edition
+(in the `pool` package)
+warning: /tmp/sepcheck40-blend-v1/pool-factory/Cargo.toml: `dev_dependencies` is deprecated in favor of `dev-dependencies` and will not work in the 2024 edition
+(in the `pool-factory` package)
+warning: /tmp/sepcheck40-blend-v1/emitter/Cargo.toml: `dev_dependencies` is deprecated in favor of `dev-dependencies` and will not work in the 2024 edition
+(in the `emitter` package)
+warning: /tmp/sepcheck40-blend-v1/backstop/Cargo.toml: `dev_dependencies` is deprecated in favor of `dev-dependencies` and will not work in the 2024 edition
+(in the `backstop` package)
+warning: /tmp/sepcheck40-blend-v1/mocks/mock-pool-factory/Cargo.toml: `dev_dependencies` is deprecated in favor of `dev-dependencies` and will not work in the 2024 edition
+(in the `mock-pool-factory` package)
+error: failed to download `addr2line v0.21.0`
+
+Caused by:
+  attempting to make an HTTP request, but --offline was specified
+exit=101
+
+Retry with network access and a disk-backed build directory
+rustc 1.95.0 (59807616e 2026-04-14)
+$ env CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=$BLEND_BUILD_DIR cargo +1.95.0 test --locked -j 2 -p pool test_load_price
+warning: /tmp/sepcheck40-blend-v1/backstop/Cargo.toml: `dev_dependencies` is deprecated in favor of `dev-dependencies` and will not work in the 2024 edition
+(in the `backstop` package)
+warning: /tmp/sepcheck40-blend-v1/emitter/Cargo.toml: `dev_dependencies` is deprecated in favor of `dev-dependencies` and will not work in the 2024 edition
+(in the `emitter` package)
+warning: /tmp/sepcheck40-blend-v1/mocks/mock-pool-factory/Cargo.toml: `dev_dependencies` is deprecated in favor of `dev-dependencies` and will not work in the 2024 edition
+(in the `mock-pool-factory` package)
+warning: /tmp/sepcheck40-blend-v1/pool/Cargo.toml: `dev_dependencies` is deprecated in favor of `dev-dependencies` and will not work in the 2024 edition
+(in the `pool` package)
+warning: /tmp/sepcheck40-blend-v1/blend-contract-sdk/Cargo.toml: `dev_dependencies` is deprecated in favor of `dev-dependencies` and will not work in the 2024 edition
+(in the `blend-contract-sdk` package)
+warning: /tmp/sepcheck40-blend-v1/pool-factory/Cargo.toml: `dev_dependencies` is deprecated in favor of `dev-dependencies` and will not work in the 2024 edition
+(in the `pool-factory` package)
+   Compiling proc-macro2 v1.0.69
+   Compiling unicode-ident v1.0.11
+   Compiling version_check v0.9.4
+   Compiling serde v1.0.192
+   Compiling autocfg v1.1.0
+   Compiling quote v1.0.33
+   Compiling typenum v1.16.0
+   Compiling syn v2.0.39
+   Compiling serde_json v1.0.108
+   Compiling ryu v1.0.15
+   Compiling itoa v1.0.9
+   Compiling zeroize v1.6.0
+   Compiling cfg-if v1.0.0
+   Compiling generic-array v0.14.7
+   Compiling subtle v2.5.0
+   Compiling libc v0.2.150
+   Compiling const-oid v0.9.4
+   Compiling fnv v1.0.7
+   Compiling ident_case v1.0.1
+   Compiling strsim v0.10.0
+   Compiling darling_core v0.20.3
+   Compiling serde_derive v1.0.192
+   Compiling darling_macro v0.20.3
+   Compiling getrandom v0.2.11
+   Compiling block-buffer v0.10.4
+   Compiling crypto-common v0.1.6
+   Compiling digest v0.10.7
+   Compiling rand_core v0.6.4
+   Compiling darling v0.20.3
+   Compiling thiserror v1.0.43
+   Compiling serde_with_macros v3.4.0
+   Compiling thiserror-impl v1.0.43
+   Compiling semver v1.0.18
+   Compiling base32 v0.4.0
+   Compiling escape-bytes v0.1.1
+   Compiling rustc_version v0.4.0
+   Compiling cpufeatures v0.2.9
+   Compiling der v0.7.7
+   Compiling num-traits v0.2.17
+   Compiling hex v0.4.3
+   Compiling serde_with v3.4.0
+   Compiling crate-git-revision v0.0.6
+   Compiling stellar-strkey v0.0.8
+   Compiling stellar-xdr v20.1.0
+   Compiling either v1.8.1
+   Compiling itertools v0.11.0
+   Compiling libm v0.2.7
+   Compiling base64 v0.13.1
+   Compiling paste v1.0.14
+   Compiling spki v0.7.2
+   Compiling ff v0.13.0
+   Compiling signature v2.1.0
+   Compiling indexmap v1.9.3
+   Compiling platforms v3.1.2
+   Compiling base16ct v0.2.0
+   Compiling memchr v2.5.0
+   Compiling sec1 v0.7.3
+   Compiling curve25519-dalek v4.1.1
+   Compiling group v0.13.0
+   Compiling pkcs8 v0.10.2
+   Compiling crypto-bigint v0.5.2
+   Compiling hmac v0.12.1
+   Compiling num-derive v0.4.1
+   Compiling derive_arbitrary v1.3.2
+   Compiling downcast-rs v1.2.0
+   Compiling ethnum v1.5.0
+   Compiling static_assertions v1.1.0
+   Compiling hashbrown v0.12.3
+   Compiling indexmap-nostd v0.4.0
+   Compiling cc v1.0.79
+   Compiling backtrace v0.3.69
+   Compiling wasmparser-nostd v0.100.1
+   Compiling wasmi_core v0.13.0
+   Compiling arbitrary v1.3.2
+   Compiling rfc6979 v0.4.0
+   Compiling elliptic-curve v0.13.5
+   Compiling soroban-env-common v20.3.0
+   Compiling soroban-env-macros v20.3.0
+   Compiling sha2 v0.10.8
+   Compiling curve25519-dalek-derive v0.1.0
+   Compiling num-integer v0.1.45
+   Compiling prettyplease v0.2.10
+   Compiling smallvec v1.11.0
+   Compiling adler v1.0.2
+   Compiling ppv-lite86 v0.2.17
+   Compiling wasmi_arena v0.4.0
+   Compiling spin v0.9.8
+   Compiling gimli v0.28.1
+   Compiling soroban-wasmi v0.31.1-soroban.20.0.1
+   Compiling addr2line v0.21.0
+   Compiling rand_chacha v0.3.1
+   Compiling miniz_oxide v0.7.1
+   Compiling object v0.32.1
+   Compiling ecdsa v0.16.7
+   Compiling wasmparser v0.88.0
+   Compiling ed25519 v2.2.2
+   Compiling num-bigint v0.4.3
+   Compiling rustc-demangle v0.1.23
+   Compiling once_cell v1.18.0
+   Compiling keccak v0.1.4
+   Compiling soroban-env-host v20.3.0
+   Compiling sha3 v0.10.8
+   Compiling k256 v0.13.1
+   Compiling ed25519-dalek v2.0.0
+   Compiling soroban-spec v20.5.0
+   Compiling rand v0.8.5
+   Compiling soroban-builtin-sdk-macros v20.3.0
+   Compiling soroban-sdk-macros v20.5.0
+   Compiling hex-literal v0.4.1
+   Compiling soroban-spec-rust v20.5.0
+   Compiling bytes-lit v0.0.5
+   Compiling ctor v0.2.4
+   Compiling cast v0.3.0
+   Compiling soroban-ledger-snapshot v20.5.0
+   Compiling soroban-sdk v20.5.0
+   Compiling soroban-fixed-point-math v1.0.0
+   Compiling sep-41-token v1.0.0
+   Compiling sep-40-oracle v1.0.0
+   Compiling pool v1.0.0 (/tmp/sepcheck40-blend-v1/pool)
+   Compiling backstop v1.0.0 (/tmp/sepcheck40-blend-v1/backstop)
+error: No such file or directory (os error 2)
+ --> backstop/src/dependencies/pool_factory.rs:3:1
+  |
+3 | contractimport!(file = "../target/wasm32-unknown-unknown/release/pool_factory.wasm");
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: this error originates in the macro `contractimport` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: No such file or directory (os error 2)
+ --> pool/src/dependencies/backstop.rs:3:1
+  |
+3 | contractimport!(file = "../target/wasm32-unknown-unknown/release/backstop.wasm");
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: this error originates in the macro `contractimport` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: No such file or directory (os error 2)
+ --> backstop/src/dependencies/emitter.rs:3:1
+  |
+3 | contractimport!(file = "../target/wasm32-unknown-unknown/release/emitter.wasm");
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: this error originates in the macro `contractimport` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unexpected `cfg` condition value: `used_linker`
+   --> pool/src/contract.rs:233:1
+    |
+233 | #[contractimpl]
+    | ^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `testutils`
+    = note: using a cfg inside a attribute macro will use the cfgs from the destination crate and not the ones from the defining crate
+    = help: try referring to `soroban_sdk::reexports_for_macros::ctor::ctor` crate for guidance on how handle this unexpected cfg
+    = help: the attribute macro `soroban_sdk::reexports_for_macros::ctor::ctor` may come from an old version of the `ctor` crate, try updating your dependency with `cargo update -p ctor`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+    = note: `#[warn(unexpected_cfgs)]` on by default
+    = note: this warning originates in the attribute macro `soroban_sdk::reexports_for_macros::ctor::ctor` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unexpected `cfg` condition value: `used_linker`
+   --> backstop/src/contract.rs:178:1
+    |
+178 | #[contractimpl]
+    | ^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `testutils`
+    = note: using a cfg inside a attribute macro will use the cfgs from the destination crate and not the ones from the defining crate
+    = help: try referring to `soroban_sdk::reexports_for_macros::ctor::ctor` crate for guidance on how handle this unexpected cfg
+    = help: the attribute macro `soroban_sdk::reexports_for_macros::ctor::ctor` may come from an old version of the `ctor` crate, try updating your dependency with `cargo update -p ctor`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+    = note: `#[warn(unexpected_cfgs)]` on by default
+    = note: this warning originates in the attribute macro `soroban_sdk::reexports_for_macros::ctor::ctor` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: `pool` (lib) generated 1 warning
+error: could not compile `pool` (lib) due to 1 previous error; 1 warning emitted
+warning: build failed, waiting for other jobs to finish...
+warning: `backstop` (lib) generated 1 warning
+error: could not compile `backstop` (lib) due to 2 previous errors; 1 warning emitted
+exit=101
+
+Retry with the three WASM dependencies already shipped in the pinned Blend SDK source.
+438a5528cff17ede6fe515f095c43c5f15727af17d006971485e52462e7e7b89  target/wasm32-unknown-unknown/release/emitter.wasm
+0287f4ad7350935b83d94e046c0bcabc960b233dbce1531008c021b71d406a1d  target/wasm32-unknown-unknown/release/pool_factory.wasm
+62f61b32fff99f7eec052a8e573c367759f161c481a5caf0e76a10ae4617c3b4  target/wasm32-unknown-unknown/release/backstop.wasm
+$ env CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=$BLEND_BUILD_DIR cargo +1.95.0 test --locked --offline -j 2 -p pool --lib test_load_price
+warning: /tmp/sepcheck40-blend-v1/pool-factory/Cargo.toml: `dev_dependencies` is deprecated in favor of `dev-dependencies` and will not work in the 2024 edition
+(in the `pool-factory` package)
+warning: /tmp/sepcheck40-blend-v1/backstop/Cargo.toml: `dev_dependencies` is deprecated in favor of `dev-dependencies` and will not work in the 2024 edition
+(in the `backstop` package)
+warning: /tmp/sepcheck40-blend-v1/emitter/Cargo.toml: `dev_dependencies` is deprecated in favor of `dev-dependencies` and will not work in the 2024 edition
+(in the `emitter` package)
+warning: /tmp/sepcheck40-blend-v1/pool/Cargo.toml: `dev_dependencies` is deprecated in favor of `dev-dependencies` and will not work in the 2024 edition
+(in the `pool` package)
+warning: /tmp/sepcheck40-blend-v1/blend-contract-sdk/Cargo.toml: `dev_dependencies` is deprecated in favor of `dev-dependencies` and will not work in the 2024 edition
+(in the `blend-contract-sdk` package)
+warning: /tmp/sepcheck40-blend-v1/mocks/mock-pool-factory/Cargo.toml: `dev_dependencies` is deprecated in favor of `dev-dependencies` and will not work in the 2024 edition
+(in the `mock-pool-factory` package)
+   Compiling backstop v1.0.0 (/tmp/sepcheck40-blend-v1/backstop)
+   Compiling pool v1.0.0 (/tmp/sepcheck40-blend-v1/pool)
+warning: unexpected `cfg` condition value: `used_linker`
+   --> pool/src/contract.rs:233:1
+    |
+233 | #[contractimpl]
+    | ^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `testutils`
+    = note: using a cfg inside a attribute macro will use the cfgs from the destination crate and not the ones from the defining crate
+    = help: try referring to `soroban_sdk::reexports_for_macros::ctor::ctor` crate for guidance on how handle this unexpected cfg
+    = help: the attribute macro `soroban_sdk::reexports_for_macros::ctor::ctor` may come from an old version of the `ctor` crate, try updating your dependency with `cargo update -p ctor`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+    = note: `#[warn(unexpected_cfgs)]` on by default
+    = note: this warning originates in the attribute macro `soroban_sdk::reexports_for_macros::ctor::ctor` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unexpected `cfg` condition value: `used_linker`
+   --> backstop/src/contract.rs:178:1
+    |
+178 | #[contractimpl]
+    | ^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `testutils`
+    = note: using a cfg inside a attribute macro will use the cfgs from the destination crate and not the ones from the defining crate
+    = help: try referring to `soroban_sdk::reexports_for_macros::ctor::ctor` crate for guidance on how handle this unexpected cfg
+    = help: the attribute macro `soroban_sdk::reexports_for_macros::ctor::ctor` may come from an old version of the `ctor` crate, try updating your dependency with `cargo update -p ctor`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+    = note: `#[warn(unexpected_cfgs)]` on by default
+    = note: this warning originates in the attribute macro `soroban_sdk::reexports_for_macros::ctor::ctor` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: `backstop` (lib) generated 1 warning
+   Compiling emitter v1.0.0 (/tmp/sepcheck40-blend-v1/emitter)
+warning: unexpected `cfg` condition value: `used_linker`
+  --> emitter/src/contract.rs:75:1
+   |
+75 | #[contractimpl]
+   | ^^^^^^^^^^^^^^^
+   |
+   = note: expected values for `feature` are: `testutils`
+   = note: using a cfg inside a attribute macro will use the cfgs from the destination crate and not the ones from the defining crate
+   = help: try referring to `soroban_sdk::reexports_for_macros::ctor::ctor` crate for guidance on how handle this unexpected cfg
+   = help: the attribute macro `soroban_sdk::reexports_for_macros::ctor::ctor` may come from an old version of the `ctor` crate, try updating your dependency with `cargo update -p ctor`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+   = note: `#[warn(unexpected_cfgs)]` on by default
+   = note: this warning originates in the attribute macro `soroban_sdk::reexports_for_macros::ctor::ctor` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: `pool` (lib) generated 1 warning
+   Compiling mock-pool-factory v0.0.0 (/tmp/sepcheck40-blend-v1/mocks/mock-pool-factory)
+warning: unexpected `cfg` condition value: `used_linker`
+  --> mocks/mock-pool-factory/src/pool_factory.rs:54:1
+   |
+54 | #[contractimpl]
+   | ^^^^^^^^^^^^^^^
+   |
+   = note: expected values for `feature` are: `testutils`
+   = note: using a cfg inside a attribute macro will use the cfgs from the destination crate and not the ones from the defining crate
+   = help: try referring to `soroban_sdk::reexports_for_macros::ctor::ctor` crate for guidance on how handle this unexpected cfg
+   = help: the attribute macro `soroban_sdk::reexports_for_macros::ctor::ctor` may come from an old version of the `ctor` crate, try updating your dependency with `cargo update -p ctor`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+   = note: `#[warn(unexpected_cfgs)]` on by default
+   = note: this warning originates in the attribute macro `soroban_sdk::reexports_for_macros::ctor::ctor` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: `mock-pool-factory` (lib) generated 1 warning
+warning: `emitter` (lib) generated 1 warning
+warning: value assigned to `reserve_data_0` is never read
+   --> pool/src/auctions/backstop_interest_auction.rs:718:9
+    |
+718 |         reserve_data_0.b_supply = 10_000_0000000;
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: maybe it is overwritten before being read?
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `reserve_data_0` is never read
+   --> pool/src/auctions/backstop_interest_auction.rs:719:9
+    |
+719 |         reserve_data_0.b_supply = 7_000_0000000;
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: maybe it is overwritten before being read?
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+  --> pool/src/testutils.rs:54:37
+   |
+54 | pub(crate) fn create_mock_oracle(e: &Env) -> (Address, MockPriceOracleClient) {
+   |                                     ^^^^               ^^^^^^^^^^^^^^^^^^^^^ the same lifetime is hidden here
+   |                                     |
+   |                                     the lifetime is elided here
+   |
+   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = note: `#[warn(mismatched_lifetime_syntaxes)]` on by default
+help: use `'_` for type paths
+   |
+54 | pub(crate) fn create_mock_oracle(e: &Env) -> (Address, MockPriceOracleClient<'_>) {
+   |                                                                             ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+  --> pool/src/testutils.rs:64:43
+   |
+64 | pub(crate) fn create_mock_pool_factory(e: &Env) -> (Address, MockPoolFactoryClient) {
+   |                                           ^^^^               ^^^^^^^^^^^^^^^^^^^^^ the same lifetime is hidden here
+   |                                           |
+   |                                           the lifetime is elided here
+   |
+   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+   |
+64 | pub(crate) fn create_mock_pool_factory(e: &Env) -> (Address, MockPoolFactoryClient<'_>) {
+   |                                                                                   ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+  --> pool/src/testutils.rs:92:34
+   |
+92 | pub(crate) fn create_backstop(e: &Env) -> (Address, BackstopClient) {
+   |                                  ^^^^               ^^^^^^^^^^^^^^ the same lifetime is hidden here
+   |                                  |
+   |                                  the lifetime is elided here
+   |
+   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+   |
+92 | pub(crate) fn create_backstop(e: &Env) -> (Address, BackstopClient<'_>) {
+   |                                                                   ++++
+
+warning: `pool` (lib test) generated 6 warnings (1 duplicate) (run `cargo fix --lib -p pool --tests` to apply 3 suggestions)
+    Finished `test` profile [unoptimized] target(s) in 10.03s
+     Running unittests src/lib.rs ($BLEND_BUILD_DIR/debug/deps/pool-e525bac87adbc91d)
+
+running 3 tests
+test pool::pool::tests::test_load_price_decimals ... ok
+test pool::pool::tests::test_load_price ... ok
+test pool::pool::tests::test_load_price_panics_if_stale - should panic ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 221 filtered out; finished in 0.07s
+
+exit=0

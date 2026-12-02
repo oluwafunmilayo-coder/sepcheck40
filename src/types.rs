@@ -16,6 +16,19 @@ impl std::fmt::Display for Asset {
 }
 
 impl Asset {
+    pub fn is_valid_sep40_asset(&self) -> bool {
+        match self {
+            Self::Stellar(address) => stellar_strkey::Contract::from_string(address).is_ok(),
+            Self::Other(symbol) => {
+                symbol.len() <= 32
+                    && symbol
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || c == b'_')
+            }
+        }
+    }
+
+    /// Display helper for conventional tickers. Never use it as a feed identity.
     pub fn normalized_symbol(&self) -> String {
         match self {
             Self::Stellar(s) => s.trim().to_uppercase(),
