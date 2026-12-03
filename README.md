@@ -27,4 +27,4 @@ For sensitive findings, use the repository's private vulnerability reporting for
 
 ## Licensing
 
-First-party licensing awaits confirmation from the rights holder. Script3's vendored material includes its upstream MIT license.
+See the [licensing decision note](docs/LICENSING_DECISION.md). First-party licensing awaits confirmation from the rights holder. Script3's vendored material includes its upstream MIT license.

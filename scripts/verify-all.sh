@@ -54,6 +54,7 @@ MANIFEST
 source_manifest > "$evidence/source.sha256"
 
 run 0 fmt cargo fmt --all -- --check
+run 0 fmt-blend rustfmt --check --edition 2021 tests/external/blend_v1.rs
 run 0 clippy cargo clippy --locked --workspace --all-targets -- -D warnings
 run 0 tests cargo test --locked --workspace
 run 0 build-cli cargo build --locked --bin sepcheck40
@@ -72,18 +73,32 @@ snapshot_dir=$(mktemp -d "$evidence/snapshot.XXXXXXXX")
 run 0 prepare-snapshot "$bin" prepare-snapshot "$snapshot_dir/fixture" --oracle-wasm "$oracle"
 snapshot="$snapshot_dir/fixture/ledger.json"
 case="$snapshot_dir/fixture/case.json"
-python3 - "$snapshot" "$case" "$snapshot_dir" <<'CASES'
+run 0 build-snapshot-regression-wasm stellar contract build --locked --optimize=false \
+    --package sepcheck40-oracle-fixture --features snapshot-regression --out-dir "$snapshot_dir"
+regression_wasm="$snapshot_dir/sepcheck40_oracle_fixture.wasm"
+run 0 prepare-snapshot-regression "$bin" prepare-snapshot "$snapshot_dir/regression" --oracle-wasm "$regression_wasm"
+regression_snapshot="$snapshot_dir/regression/ledger.json"
+regression_case="$snapshot_dir/regression/case.json"
+python3 - "$snapshot" "$case" "$snapshot_dir" "$regression_case" <<'CASES'
 import json
 import sys
 from pathlib import Path
 
-snapshot, case, directory = map(Path, sys.argv[1:])
+snapshot, case, directory, regression_case = map(Path, sys.argv[1:])
 wrong_case = json.loads(case.read_text())
 wrong_case["history"][0]["price"] = "201"
 (directory / "wrong-case.json").write_text(json.dumps(wrong_case))
 empty_snapshot = json.loads(snapshot.read_text())
 empty_snapshot["ledger_entries"] = []
 (directory / "empty-ledger.json").write_text(json.dumps(empty_snapshot))
+missing_code = json.loads(snapshot.read_text())
+missing_code["ledger_entries"] = [entry for entry in missing_code["ledger_entries"]
+                                  if "contract_code" not in entry["entry"]["data"]]
+(directory / "missing-code.json").write_text(json.dumps(missing_code))
+for asset, case_name in (("BUDGET", "budget-case"), ("TRAP", "trap-case")):
+    fault_case = json.loads(regression_case.read_text())
+    fault_case["unsupported_asset"]["Other"] = asset
+    (directory / (case_name + ".json")).write_text(json.dumps(fault_case))
 tampered_snapshot = json.loads(snapshot.read_text())
 code = next(entry["entry"]["data"]["contract_code"] for entry in tampered_snapshot["ledger_entries"]
             if "contract_code" in entry["entry"]["data"])
@@ -91,11 +106,17 @@ code["code"] = "00"
 (directory / "tampered-ledger.json").write_text(json.dumps(tampered_snapshot))
 CASES
 run 0 snapshot-hashes sha256sum "$snapshot" "$case" "$snapshot_dir/wrong-case.json" \
-    "$snapshot_dir/empty-ledger.json" "$snapshot_dir/tampered-ledger.json"
+    "$snapshot_dir/empty-ledger.json" "$snapshot_dir/tampered-ledger.json" "$snapshot_dir/missing-code.json" \
+    "$regression_wasm" "$regression_snapshot" "$regression_case" "$snapshot_dir/budget-case.json" "$snapshot_dir/trap-case.json"
 run 0 snapshot-replay "$bin" conformance --snapshot "$snapshot" --case "$case"
 run 1 snapshot-mismatch "$bin" conformance --snapshot "$snapshot" --case "$snapshot_dir/wrong-case.json"
 run 3 snapshot-unavailable "$bin" conformance --snapshot "$snapshot_dir/empty-ledger.json" --case "$case"
+run 3 snapshot-missing-code "$bin" conformance --snapshot "$snapshot_dir/missing-code.json" --case "$case"
+run 1 snapshot-storage-error "$bin" conformance --snapshot "$regression_snapshot" --case "$regression_case"
+run 4 snapshot-budget timeout 30s "$bin" conformance --snapshot "$regression_snapshot" --case "$snapshot_dir/budget-case.json"
+run 5 snapshot-trap "$bin" conformance --snapshot "$regression_snapshot" --case "$snapshot_dir/trap-case.json"
 run 2 snapshot-tampered "$bin" conformance --snapshot "$snapshot_dir/tampered-ledger.json" --case "$case"
+run 0 build-oracle-wasm-final stellar contract build --locked --optimize=false --package sepcheck40-oracle-fixture
 run 0 resilience "$bin" resilience --oracle-wasm "$oracle" --consumer-wasm "$consumer"
 run 0 compare "$bin" compare --oracle-wasm "$oracle" --consumer-wasm "$consumer"
 run 0 compare-markdown "$bin" compare --oracle-wasm "$oracle" --consumer-wasm "$consumer" --format markdown
@@ -169,6 +190,26 @@ assert {item["scenario"] for item in report("snapshot-mismatch")["outcomes"] if 
 assert all(item["snapshot_probe"]["unsupported"] and not item["passed"]
            for item in report("snapshot-unavailable")["outcomes"])
 
+for name, reason in (("snapshot-unavailable", "instance"), ("snapshot-missing-code", "WASM")):
+    assert all(item["probe_status"] == "unsupported"
+               and reason in item["snapshot_probe"]["unavailable_reason"]
+               for item in report(name)["outcomes"]), name
+for name, status, error_type, error_code, asset_name in (
+    ("snapshot-storage-error", "conformance_failure", "storage", "missing_value", "UNKNOWN"),
+    ("snapshot-budget", "resource_limited", "budget", "exceeded_limit", "BUDGET"),
+    ("snapshot-trap", "execution_failure", "wasm_vm", None, "TRAP"),
+):
+    failures = [item for item in report(name)["outcomes"] if not item["passed"]]
+    assert len(failures) == 1, failures
+    item = failures[0]
+    assert item["probe_status"] == status, item
+    probe = item["snapshot_probe"]
+    assert probe["method"] == "lastprice" and probe["expected"] == "void", probe
+    assert probe["args"] == {"vec": [{"vec": [{"symbol": "Other"}, {"symbol": asset_name}]}]}, probe
+    assert not probe["unsupported"] and probe["ledger_changes"] == [], probe
+    assert error_type in probe["error"]["error"], probe
+    if error_code:
+        assert probe["error"]["error"][error_type] == error_code, probe
 assert "snapshot WASM does not match the contract instance hash" in (directory / "snapshot-tampered.stderr").read_text()
 
 comparison = report("compare")

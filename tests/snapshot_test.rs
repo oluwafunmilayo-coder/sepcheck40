@@ -88,8 +88,13 @@ fn cli_replays_external_wasm_from_ledger_snapshot() {
         assert_eq!(observed["unsupported"], false);
         assert_eq!(observed["ledger_changes"], serde_json::json!([]));
         if name.ends_with("_unsupported") {
-            assert!(!observed["error"].is_null(), "{check}");
+            assert_eq!(check["probe_status"], "conformance_failure");
+            assert_eq!(
+                observed["error"],
+                serde_json::json!({"error": {"contract": 2}})
+            );
         } else {
+            assert_eq!(check["probe_status"], "pass");
             assert_eq!(observed["returned"], observed["expected"], "{check}");
         }
     }

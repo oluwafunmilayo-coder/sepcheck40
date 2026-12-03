@@ -64,12 +64,16 @@ Provide `--now UNIX --max-age SECONDS` to reject future observations and stale l
 | Code | Meaning |
 | --- | --- |
 | 0 | All requested checks passed, or help was displayed. |
-| 1 | At least one verification check failed or lacked required data. |
+| 1 | A result violated its conformance expectation, including a contract error or storage missing-value error where an invalid lookup must return `None`. Feed or consumer checks also use this code for a failed assertion. |
 | 2 | Invalid command, input, host setup or report output. |
-| 3 | Snapshot probes are unsupported, with no observed mismatch. This includes a missing or expired target instance or WASM. |
+| 3 | An execution prerequisite was independently shown to be absent or unsupported, such as the target instance or its WASM. |
+| 4 | Soroban reported budget exhaustion. |
+| 5 | An unexpected contract or host error prevented a conclusion. This includes a storage error on a lookup expected to return data. |
 
 JSON host and feed reports carry `schema_version: 1`. Price values larger than JSON consumers can safely represent are emitted as strings in TWAP and position fields. SARIF 2.1.0 contains findings without fabricating source code locations. A SARIF consumer can use the CLI exit code as a gate.
 
-An observed mismatch takes precedence if the same run also contains unsupported probes. Treat any nonzero exit as a failed gate.
+Probe JSON includes `probe_status` and preserves `passed` for existing callers. Snapshot JSON also includes the typed error, method and arguments. For mixed outcomes the CLI prioritizes conformance failure, execution failure, resource-limited, then unsupported. Every nonzero exit fails a gate.
+
+The replay uses a finite local Soroban CPU and memory budget. Network transaction limits and fees require separate simulation.
 
 For a SARIF example, run `sepcheck40 verify-feed examples/fixtures/failing_ticks.json --format sarif`. Its exit code is 1.

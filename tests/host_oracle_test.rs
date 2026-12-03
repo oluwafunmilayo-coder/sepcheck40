@@ -55,6 +55,10 @@ impl MalformedOracle {
     pub fn lastprice(_asset: soroban_sdk::Symbol) -> Option<i128> {
         Some(100)
     }
+
+    pub fn decimals(env: Env) -> u32 {
+        env.panic_with_error(soroban_sdk::Error::from_contract_error(42))
+    }
 }
 
 #[test]
@@ -80,7 +84,7 @@ fn rejects_wrong_abi_and_missing_function() {
             },
             ContractProbe {
                 scenario: "missing method".into(),
-                method: symbol_short!("decimals"),
+                method: symbol_short!("assets"),
                 args: vec![&env],
                 expected: 14u32.into_val(&env),
             },
@@ -89,9 +93,44 @@ fn rejects_wrong_abi_and_missing_function() {
     assert!(!report.all_passed());
     assert_eq!(report.outcomes.len(), 3);
     assert!(report.outcomes.iter().all(|outcome| !outcome.passed));
+    use sepcheck40::host_runner::ProbeStatus;
+    assert_eq!(report.exit_code(), 1);
+    assert_eq!(
+        report.outcomes[0].probe_status,
+        Some(ProbeStatus::ConformanceFailure)
+    );
+    for outcome in &report.outcomes[1..] {
+        assert_eq!(outcome.probe_status, Some(ProbeStatus::ExecutionFailure));
+    }
     assert!(report.outcomes[0].detail.contains("observed Symbol"));
     assert!(report.outcomes[1].detail.contains("host invocation error"));
     assert!(report.outcomes[2].detail.contains("host invocation error"));
+}
+
+#[test]
+fn contract_error_on_a_required_value_is_an_execution_failure() {
+    use sepcheck40::host_runner::ProbeStatus;
+    let env = env();
+    let id = env.register(MalformedOracle, ());
+    let report = sepcheck40::run_contract_probes(
+        &env,
+        &id,
+        "required-value-test",
+        &[ContractProbe {
+            scenario: "required decimals".into(),
+            method: symbol_short!("decimals"),
+            args: vec![&env],
+            expected: 14u32.into_val(&env),
+        }],
+    );
+    assert_eq!(report.exit_code(), 5);
+    assert_eq!(
+        report.outcomes[0].probe_status,
+        Some(ProbeStatus::ExecutionFailure)
+    );
+    assert!(report.outcomes[0]
+        .detail
+        .contains("contract error: Error(Contract, #42)"));
 }
 
 #[test]

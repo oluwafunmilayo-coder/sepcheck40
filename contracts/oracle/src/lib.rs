@@ -76,6 +76,20 @@ impl PriceFeedTrait for Sep40OracleContract {
     }
 
     fn lastprice(env: Env, asset: Asset) -> Option<PriceData> {
+        #[cfg(feature = "snapshot-regression")]
+        if let Asset::Other(symbol) = &asset {
+            if *symbol == symbol_short!("UNKNOWN") {
+                env.storage()
+                    .persistent()
+                    .extend_ttl(&Key::History(asset.clone()), 1, 2);
+            }
+            if *symbol == symbol_short!("BUDGET") {
+                while !env.storage().persistent().has(&Key::History(asset.clone())) {}
+            }
+            if *symbol == symbol_short!("TRAP") {
+                panic!("fixture execution trap");
+            }
+        }
         let (timestamp, price) = Self::history(&env, &Key::History(asset))
             .iter()
             .next_back()?;

@@ -24,7 +24,7 @@ Commands:
 
 All commands accept --format json|markdown|sarif (default json) and --out FILE.
 WASM options take builds of the repository fixture contracts.
-Exit codes: 0 pass, 1 verification failed, 2 invocation or input error, 3 unsupported snapshot probes.";
+Exit codes: 0 pass, 1 verification failed, 2 invocation or input error, 3 unsupported, 4 resource-limited, 5 execution failure.";
 
 #[derive(Debug, Deserialize)]
 #[serde(untagged)]

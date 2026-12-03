@@ -1,0 +1,5 @@
++ stellar contract invoke --network testnet --id CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63 --source-account GAZVISCPFN5C7FIXKMONAPGXWTVCM5K3MZ2QIISGMY2NFKLCGFJ3QWDH --send=no --no-cache -- version
+7
++ exit_status=0
++ set +x
+exit=0

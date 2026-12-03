@@ -1,0 +1,28 @@
+Blend V1 pool WASM validation, 2026-12-03
+Source: https://github.com/blend-capital/blend-contracts/tree/895845ff0afb36f4a47d88a139da060d56c6592a
+Reproduce: ./scripts/verify-blend-v1.sh
+The recorded run supplied a local detached checkout of the same upstream SHA.
+Pool WASM SHA-256: baf978f10efdbcd85747868bef8832845ea6809f7643b67a4ac0cd669327fc2c
+
+Selected verbatim output from the runner:
+rustc 1.95.0 (59807616e 2026-04-14)
+df6aeba07acba9302fbe93279b5ab4ac7cf7c9b4639ab089c84a3631c052ca63  Cargo.lock
+85aed3dc8372c50a04215d7aaa22e83c1a1d3ba63af6051fb935c45e56fc3bb4  ../upstream/Cargo.lock
+3afebb37faa1b4860a4cd821deba120d8926c3be36051e334065120621c6bf7b  matrix.rs
+healthy: accepted
+  before=State { collateral: None, debt: None, supply_positions: 0, borrower_balances: [1000000000, 0], pool_balances: [2000000000, 350000000000], reserve_shares: [10000000000, 650000000000] }
+  after=State { collateral: Some(999995310), debt: Some(999974125), supply_positions: 0, borrower_balances: [0, 1000000000], pool_balances: [3000000000, 349000000000], reserve_shares: [10999995310, 650999974125] }
+stale: Error(Contract, #1210)
+  before=State { collateral: None, debt: None, supply_positions: 0, borrower_balances: [1000000000, 0], pool_balances: [2000000000, 350000000000], reserve_shares: [10000000000, 650000000000] }
+  after=State { collateral: None, debt: None, supply_positions: 0, borrower_balances: [1000000000, 0], pool_balances: [2000000000, 350000000000], reserve_shares: [10000000000, 650000000000] }
+missing: Error(Context, InvalidAction)
+  before=State { collateral: None, debt: None, supply_positions: 0, borrower_balances: [1000000000, 0], pool_balances: [2000000000, 350000000000], reserve_shares: [10000000000, 650000000000] }
+  after=State { collateral: None, debt: None, supply_positions: 0, borrower_balances: [1000000000, 0], pool_balances: [2000000000, 350000000000], reserve_shares: [10000000000, 650000000000] }
+zero: Error(Contract, #1205)
+  before=State { collateral: None, debt: None, supply_positions: 0, borrower_balances: [1000000000, 0], pool_balances: [2000000000, 350000000000], reserve_shares: [10000000000, 650000000000] }
+  after=State { collateral: None, debt: None, supply_positions: 0, borrower_balances: [1000000000, 0], pool_balances: [2000000000, 350000000000], reserve_shares: [10000000000, 650000000000] }
+large_fresh_movement: accepted
+  before=State { collateral: None, debt: None, supply_positions: 0, borrower_balances: [1000000000, 0], pool_balances: [2000000000, 350000000000], reserve_shares: [10000000000, 650000000000] }
+  after=State { collateral: Some(999995310), debt: Some(999974125), supply_positions: 0, borrower_balances: [0, 1000000000], pool_balances: [3000000000, 349000000000], reserve_shares: [10999995310, 650999974125] }
+test blend_v1_submit_oracle_matrix ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.57s

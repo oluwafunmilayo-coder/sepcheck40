@@ -12,4 +12,4 @@ A 2026-12-03 OSV batch query checked all 229 registry packages pinned in `Cargo.
 
 The GitHub workflow uses read-only repository permissions, pinned Actions and a digest-checked Stellar CLI archive. Snapshot replay runs local WASM with supplied state. State and captured diagnostics can contain sensitive application data. The SDK test host has different execution and authorization conditions from a live transaction, and the tool does not certify network safety.
 
-The repository has no first-party license file, and GitHub lists no detected license. Cargo metadata omits a first-party license claim pending rights-holder confirmation. The vendored Script3 interface, bindings and mock WASM carry their own [MIT notice](../vendor/script3-sep40/LICENSE).
+The repository has no first-party license file, and GitHub lists no detected license. Cargo metadata omits a first-party license claim pending [rights-holder confirmation](LICENSING_DECISION.md). The vendored Script3 interface, bindings and mock WASM carry their own [MIT notice](../vendor/script3-sep40/LICENSE).

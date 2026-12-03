@@ -5,8 +5,15 @@ use crate::host_oracle::{
 use sep_40_oracle::testutils::{Asset as MockAsset, MockPriceOracleClient, MockPriceOracleWASM};
 use serde::{Deserialize, Serialize};
 use soroban_sdk::{
-    symbol_short, testutils::EnvTestConfig, testutils::Ledger, vec, xdr::ScVal, Address, Env,
-    Error, IntoVal, Symbol, TryFromVal, Val, Vec,
+    symbol_short,
+    testutils::EnvTestConfig,
+    testutils::Ledger,
+    vec,
+    xdr::{
+        HostFunction, InvokeContractArgs, ScAddress, ScError, ScErrorCode, ScErrorType, ScSymbol,
+        ScVal,
+    },
+    Address, Env, IntoVal, Symbol, TryFromVal, Val, Vec,
 };
 
 const NOW: u64 = 1_700_000_100;
@@ -15,10 +22,108 @@ const RESOLUTION: u32 = 300;
 const DECIMALS: u32 = 2;
 const STELLAR_ASSET: &str = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProbeStatus {
+    Pass,
+    Unsupported,
+    ResourceLimited,
+    ConformanceFailure,
+    ExecutionFailure,
+}
+
+impl ProbeStatus {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Pass => "PASS",
+            Self::Unsupported => "UNSUPPORTED",
+            Self::ResourceLimited => "RESOURCE LIMITED",
+            Self::ConformanceFailure => "CONFORMANCE FAILURE",
+            Self::ExecutionFailure => "EXECUTION FAILURE",
+        }
+    }
+}
+
+pub(crate) struct ProbeFailure {
+    pub status: ProbeStatus,
+    pub error: Option<ScError>,
+    pub detail: String,
+}
+
+pub(crate) fn invoke_probe(
+    env: &Env,
+    contract: &ScAddress,
+    method: &str,
+    args: &ScVal,
+    expected: &ScVal,
+) -> Result<ScVal, ProbeFailure> {
+    let invalid_argument = || ProbeFailure {
+        status: ProbeStatus::ExecutionFailure,
+        error: None,
+        detail: "checker could not encode the probe invocation".into(),
+    };
+    let ScVal::Vec(Some(args)) = args else {
+        return Err(invalid_argument());
+    };
+    let function = HostFunction::InvokeContract(InvokeContractArgs {
+        contract_address: contract.clone(),
+        function_name: ScSymbol(
+            method
+                .as_bytes()
+                .try_into()
+                .map_err(|_| invalid_argument())?,
+        ),
+        args: args.0.clone(),
+    });
+
+    // The SDK's guest-style try_call deliberately flattens recoverable host errors
+    // and traps on budget exhaustion. The host entry point retains the actual error.
+    // Replace the SDK's panicking transaction-limit assertion with the
+    // finite Soroban host CPU and memory limits.
+    let cost = env.cost_estimate();
+    cost.disable_resource_limits();
+    cost.budget().reset_default();
+    env.host().invoke_function(function).map_err(|failure| {
+        let error = failure.error;
+        let contract_error = error.is_type(ScErrorType::Contract);
+        let missing_value =
+            error.is_type(ScErrorType::Storage) && error.is_code(ScErrorCode::MissingValue);
+        let status =
+            if error.is_type(ScErrorType::Budget) && error.is_code(ScErrorCode::ExceededLimit) {
+                ProbeStatus::ResourceLimited
+            } else if *expected == ScVal::Void && (contract_error || missing_value) {
+                // Invalid SEP-40 lookups in these cases promise an explicit None.
+                ProbeStatus::ConformanceFailure
+            } else {
+                ProbeStatus::ExecutionFailure
+            };
+        let kind = if contract_error {
+            "contract error"
+        } else {
+            "host invocation error"
+        };
+        ProbeFailure {
+            status,
+            error: ScError::try_from(error).ok(),
+            detail: format!("{kind}: {error:?}"),
+        }
+    })
+}
+
+pub(crate) fn probe_address(env: &Env, address: &Address) -> Option<ScAddress> {
+    let value: Val = address.into_val(env);
+    match ScVal::try_from_val(env, &value) {
+        Ok(ScVal::Address(address)) => Some(address),
+        _ => None,
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OracleResilienceOutcome {
     pub scenario: String,
     pub passed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probe_status: Option<ProbeStatus>,
     pub detail: String,
     #[serde(skip_serializing_if = "std::vec::Vec::is_empty", default)]
     pub states: std::vec::Vec<ConsumerObservation>,
@@ -67,51 +172,67 @@ impl OracleResilienceReport {
         !self.outcomes.is_empty() && self.outcomes.iter().all(|o| o.passed)
     }
 
+    fn status(&self) -> ProbeStatus {
+        if self.outcomes.is_empty() {
+            return ProbeStatus::ConformanceFailure;
+        }
+        [
+            ProbeStatus::ConformanceFailure,
+            ProbeStatus::ExecutionFailure,
+            ProbeStatus::ResourceLimited,
+            ProbeStatus::Unsupported,
+        ]
+        .into_iter()
+        .find(|status| {
+            self.outcomes
+                .iter()
+                .any(|outcome| outcome.status() == *status)
+        })
+        .unwrap_or(ProbeStatus::Pass)
+    }
+
     pub fn exit_code(&self) -> u8 {
-        if self.all_passed() {
-            return 0;
+        match self.status() {
+            ProbeStatus::Pass => 0,
+            ProbeStatus::ConformanceFailure => 1,
+            ProbeStatus::Unsupported => 3,
+            ProbeStatus::ResourceLimited => 4,
+            ProbeStatus::ExecutionFailure => 5,
         }
-        if self.outcomes.iter().any(|item| {
-            !item.passed
-                && !item
-                    .snapshot_probe
-                    .as_ref()
-                    .is_some_and(|probe| probe.unsupported)
-        }) || self.outcomes.is_empty()
-        {
-            return 1;
-        }
-        3
     }
 
     pub fn to_markdown(&self) -> String {
-        let status = match self.exit_code() {
-            0 => "PASS",
-            3 => "UNSUPPORTED",
-            _ => "FAIL",
-        };
+        let status = self.status().label();
         let mut out = format!(
             "# Soroban host verification\n\n- **Status:** {status}\n- **Backend:** {}\n- **Ledger timestamp:** {}\n",
             self.backend, self.ledger_timestamp
         );
         for outcome in &self.outcomes {
-            let status = if outcome.passed {
-                "PASS"
-            } else if outcome
-                .snapshot_probe
-                .as_ref()
-                .is_some_and(|probe| probe.unsupported)
-            {
-                "UNSUPPORTED"
-            } else {
-                "FAIL"
-            };
+            let status = outcome.status().label();
             out.push_str(&format!(
                 "\n## {} ({status})\n\n{:?}\n",
                 outcome.scenario, outcome.detail
             ));
         }
         out
+    }
+}
+
+impl OracleResilienceOutcome {
+    fn status(&self) -> ProbeStatus {
+        if let Some(status) = self.probe_status {
+            status
+        } else if self.passed {
+            ProbeStatus::Pass
+        } else if self
+            .snapshot_probe
+            .as_ref()
+            .is_some_and(|probe| probe.unsupported)
+        {
+            ProbeStatus::Unsupported
+        } else {
+            ProbeStatus::ConformanceFailure
+        }
     }
 }
 
@@ -134,30 +255,31 @@ pub fn run_contract_probes(
         .iter()
         .map(|probe| {
             let expected = ScVal::try_from_val(env, &probe.expected);
-            let (passed, observed) = match env.try_invoke_contract::<Val, Error>(
-                contract,
-                &probe.method,
-                probe.args.clone(),
-            ) {
-                Ok(Ok(value)) => match ScVal::try_from_val(env, &value) {
-                    Ok(actual) => (expected.as_ref() == Ok(&actual), format!("{actual:?}")),
-                    Err(error) => (
-                        false,
-                        format!("checker could not export return value: {error:?}"),
-                    ),
-                },
-                Ok(Err(error)) => (
-                    false,
-                    format!("checker could not decode return value: {error:?}"),
-                ),
-                Err(Ok(error)) if error.is_type(soroban_sdk::xdr::ScErrorType::Contract) => {
-                    (false, format!("contract error: {error:?}"))
+            let raw_args: Val = probe.args.into_val(env);
+            let args = ScVal::try_from_val(env, &raw_args);
+            let (status, observed) = match (probe_address(env, contract), &args, &expected) {
+                (Some(address), Ok(args), Ok(expected)) => {
+                    match invoke_probe(env, &address, &probe.method.to_string(), args, expected) {
+                        Ok(actual) => {
+                            let status = if &actual == expected {
+                                ProbeStatus::Pass
+                            } else {
+                                ProbeStatus::ConformanceFailure
+                            };
+                            (status, format!("{actual:?}"))
+                        }
+                        Err(failure) => (failure.status, failure.detail),
+                    }
                 }
-                Err(error) => (false, format!("host invocation error: {error:?}")),
+                _ => (
+                    ProbeStatus::ExecutionFailure,
+                    "checker could not encode probe".into(),
+                ),
             };
             OracleResilienceOutcome {
                 scenario: probe.scenario.clone(),
-                passed,
+                passed: status == ProbeStatus::Pass,
+                probe_status: Some(status),
                 states: std::vec::Vec::new(),
                 snapshot_probe: None,
                 detail: format!(
@@ -567,6 +689,7 @@ impl SorobanOracleRunner {
                 scenario: scenario.into(),
                 states,
                 snapshot_probe: None,
+                probe_status: None,
                 passed,
                 detail,
             });

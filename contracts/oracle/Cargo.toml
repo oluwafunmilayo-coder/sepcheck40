@@ -13,3 +13,4 @@ sep-40-oracle.workspace = true
 
 [features]
 testutils = ["soroban-sdk/testutils"]
+snapshot-regression = []

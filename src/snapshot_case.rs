@@ -1,3 +1,4 @@
+use crate::host_runner::{invoke_probe, probe_address, ProbeStatus};
 use crate::{
     Asset, ContractProbe, HostAsset, HostPriceData, OracleMetadata, OracleResilienceOutcome,
     OracleResilienceReport, Sep40OracleContractClient,
@@ -9,9 +10,9 @@ use soroban_sdk::{
     vec,
     xdr::{
         ContractDataDurability, ContractExecutable, LedgerEntry, LedgerEntryData, LedgerKey,
-        LedgerKeyContractCode, LedgerKeyContractData, ScAddress, ScErrorCode, ScErrorType, ScVal,
+        LedgerKeyContractCode, LedgerKeyContractData, ScAddress, ScVal,
     },
-    Address, Bytes, Env, Error, IntoVal, Symbol, TryFromVal, Val, Vec,
+    Address, Bytes, Env, IntoVal, Symbol, TryFromVal, Val, Vec,
 };
 use std::{collections::BTreeMap, fs, path::Path};
 
@@ -33,17 +34,14 @@ type Entries<'a> = BTreeMap<&'a LedgerKey, &'a EntryState>;
 
 fn check_executable(
     env: &Env,
-    contract: &str,
+    contract: &ScAddress,
     entries: &Entries<'_>,
 ) -> Result<Option<String>, String> {
-    let address = Address::from_str(env, contract);
-    let address: Val = address.into_val(env);
-    let Ok(ScVal::Address(ScAddress::Contract(contract))) = ScVal::try_from_val(env, &address)
-    else {
-        return Err("could not encode the target contract address".into());
+    let ScAddress::Contract(contract) = contract else {
+        return Err("target must be a contract address".into());
     };
     let instance_key = LedgerKey::ContractData(LedgerKeyContractData {
-        contract: ScAddress::Contract(contract),
+        contract: ScAddress::Contract(contract.clone()),
         key: ScVal::LedgerKeyContractInstance,
         durability: ContractDataDurability::Persistent,
     });
@@ -277,7 +275,9 @@ pub fn check_snapshot(env: &Env, case: &SnapshotCase) -> Result<OracleResilience
     {
         return Err("snapshot contains duplicate or inconsistent ledger keys".into());
     }
-    let unavailable = check_executable(env, &case.contract, &before)?;
+    let target = probe_address(env, &Address::from_str(env, &case.contract))
+        .ok_or("could not encode the target contract address")?;
+    let unavailable = check_executable(env, &target, &before)?;
     let outcomes = probes
         .iter()
         .map(|probe| {
@@ -288,14 +288,11 @@ pub fn check_snapshot(env: &Env, case: &SnapshotCase) -> Result<OracleResilience
             let expected = ScVal::try_from_val(env, &probe.expected)
                 .map_err(|e| format!("encode expectation: {e:?}"))?;
 
-            // Values belong to the host that created them. Rebuild them before entering a fresh host.
+            // Run each XDR invocation in a fresh host with its own budget and initial state.
             let mut isolated = Env::from_ledger_snapshot(snapshot.clone());
             isolated.set_config(EnvTestConfig {
                 capture_snapshot_at_drop: false,
             });
-            let contract = Address::from_str(&isolated, &case.contract);
-            let call_args = Vec::<Val>::try_from_val(&isolated, &args)
-                .map_err(|e| format!("decode arguments: {e:?}"))?;
             let mut observation = SnapshotObservation {
                 contract: case.contract.clone(),
                 method: method.clone(),
@@ -307,58 +304,59 @@ pub fn check_snapshot(env: &Env, case: &SnapshotCase) -> Result<OracleResilience
                 unavailable_reason: unavailable.clone(),
                 ledger_changes: std::vec::Vec::new(),
             };
-            let observed = if let Some(reason) = &unavailable {
-                reason.clone()
+            let (status, observed) = if let Some(reason) = &unavailable {
+                (ProbeStatus::Unsupported, reason.clone())
             } else {
-                let result = isolated.try_invoke_contract::<Val, Error>(
-                    &contract,
-                    &Symbol::new(&isolated, &method),
-                    call_args,
-                );
-                match result {
-                    Ok(Ok(value)) => {
-                        let value = ScVal::try_from_val(&isolated, &value)
-                            .map_err(|e| format!("export return value: {e:?}"))?;
+                match invoke_probe(
+                    &isolated,
+                    &target,
+                    &method,
+                    &observation.args,
+                    &observation.expected,
+                ) {
+                    Ok(value) => {
+                        let status = if value == observation.expected {
+                            ProbeStatus::Pass
+                        } else {
+                            ProbeStatus::ConformanceFailure
+                        };
                         let detail = format!("{value:?}");
                         observation.returned = Some(value);
-                        detail
+                        // A failed invocation rolls back. Reading storage afterwards can
+                        // itself fail if that invocation exhausted its host budget.
+                        isolated.cost_estimate().budget().reset_default();
+                        let after_snapshot = isolated.to_ledger_snapshot();
+                        let after: BTreeMap<_, _> = after_snapshot
+                            .entries()
+                            .into_iter()
+                            .map(|(key, value)| (&**key, value))
+                            .collect();
+                        for key in before
+                            .keys()
+                            .chain(after.keys().filter(|key| !before.contains_key(*key)))
+                        {
+                            let prior = before.get(key).copied();
+                            let current = after.get(key).copied();
+                            if prior != current {
+                                observation.ledger_changes.push(LedgerChange {
+                                    key: (*key).clone(),
+                                    before: prior.cloned(),
+                                    after: current.cloned(),
+                                });
+                            }
+                        }
+                        (status, detail)
                     }
-                    Err(Ok(error)) => {
-                        observation.unsupported = (error.is_type(ScErrorType::Storage)
-                            && error.is_code(ScErrorCode::MissingValue))
-                            || error.is_type(ScErrorType::Budget);
-                        observation.error = Some(
-                            ScVal::try_from(error).map_err(|e| format!("export error: {e:?}"))?,
-                        );
-                        format!("{error:?}")
+                    Err(failure) => {
+                        observation.error = failure.error.map(ScVal::Error);
+                        (failure.status, failure.detail)
                     }
-                    Ok(Err(error)) => return Err(format!("decode return value: {error:?}")),
-                    Err(Err(error)) => format!("host invocation error: {error:?}"),
                 }
             };
-            let after_snapshot = isolated.to_ledger_snapshot();
-            let after: BTreeMap<_, _> = after_snapshot
-                .entries()
-                .into_iter()
-                .map(|(key, value)| (&**key, value))
-                .collect();
-            for key in before
-                .keys()
-                .chain(after.keys().filter(|key| !before.contains_key(*key)))
-            {
-                let prior = before.get(key).copied();
-                let current = after.get(key).copied();
-                if prior != current {
-                    observation.ledger_changes.push(LedgerChange {
-                        key: (*key).clone(),
-                        before: prior.cloned(),
-                        after: current.cloned(),
-                    });
-                }
-            }
             Ok(OracleResilienceOutcome {
                 scenario: probe.scenario.clone(),
-                passed: observation.returned.as_ref() == Some(&observation.expected),
+                passed: status == ProbeStatus::Pass,
+                probe_status: Some(status),
                 detail: format!(
                     "call {method}{:?}, expected {:?}, observed {observed}, {} ledger changes",
                     observation.args,
