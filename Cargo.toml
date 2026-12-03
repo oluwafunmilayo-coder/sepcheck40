@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2021"
 authors = ["Ini <kehindeoluwafunmilayo31@gmail.com>"]
 description = "SEP-40 Decentralized Oracle Conformance and Fault-Injection Testing Suite"
+license = "Apache-2.0 OR MIT"
 
 [workspace]
 members = ["contracts/oracle", "contracts/consumer", "vendor/script3-sep40"]

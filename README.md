@@ -27,4 +27,4 @@ For sensitive findings, use the repository's private vulnerability reporting for
 
 ## Licensing
 
-See the [licensing decision note](docs/LICENSING_DECISION.md). First-party licensing awaits confirmation from the rights holder. Script3's vendored material includes its upstream MIT license.
+Original SEPCheck40 code is available under either [Apache-2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT). See [NOTICE](NOTICE) for attribution and the [licensing record](docs/LICENSING_DECISION.md) for scope. Script3's vendored material carries its own [MIT license](vendor/script3-sep40/LICENSE).

@@ -1,0 +1,8 @@
+SEPCheck40
+Copyright 2026 oluwafunmilayo kehinde
+
+The original SEPCheck40 code is available under either Apache-2.0 or MIT.
+See LICENSE-APACHE and LICENSE-MIT.
+
+The vendored Script3 SEP-40 interface, bindings, and test WASM carry
+their own MIT license. See vendor/script3-sep40/LICENSE.
