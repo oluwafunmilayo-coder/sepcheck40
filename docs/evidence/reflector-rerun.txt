@@ -1,0 +1,41 @@
+Thu Dec  3 13:06:29 UTC 2026
+stellar 28.1.0 (c0f4d0da891bbf214c08b8c5035ae6db80e9a3bd)
+stellar-xdr 28.0.0 (d0f1330e43c3a2c0c616da30698b24140d4eea72)
+xdr (9c9c145953e80990d6ff1ae3a6a973a0ce6d0694)
+fetch exit=0
+25fc306065cbb9b05461db78ec259802cb916053ba5b3ab911b0a72dd1a81439  target/external-validation/reflector-testnet.wasm
+ℹ️  Loading contract spec from file...
+interface exit=0
+
+$ stellar contract invoke --network testnet --id CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63 --source-account GAZVISCPFN5C7FIXKMONAPGXWTVCM5K3MZ2QIISGMY2NFKLCGFJ3QWDH --send=no --no-cache -- base
+{"Other":"USD"}
+exit=0
+
+$ stellar contract invoke --network testnet --id CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63 --source-account GAZVISCPFN5C7FIXKMONAPGXWTVCM5K3MZ2QIISGMY2NFKLCGFJ3QWDH --send=no --no-cache -- assets
+[{"Other":"BTC"},{"Other":"ETH"},{"Other":"USDT"},{"Other":"XRP"},{"Other":"SOL"},{"Other":"USDC"},{"Other":"ADA"},{"Other":"AVAX"},{"Other":"DOT"},{"Other":"MATIC"},{"Other":"LINK"},{"Other":"DAI"},{"Other":"ATOM"},{"Other":"XLM"},{"Other":"UNI"},{"Other":"EURC"}]
+exit=0
+
+$ stellar contract invoke --network testnet --id CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63 --source-account GAZVISCPFN5C7FIXKMONAPGXWTVCM5K3MZ2QIISGMY2NFKLCGFJ3QWDH --send=no --no-cache -- decimals
+14
+exit=0
+
+$ stellar contract invoke --network testnet --id CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63 --source-account GAZVISCPFN5C7FIXKMONAPGXWTVCM5K3MZ2QIISGMY2NFKLCGFJ3QWDH --send=no --no-cache -- resolution
+300
+exit=0
+
+$ stellar contract invoke --network testnet --id CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63 --source-account GAZVISCPFN5C7FIXKMONAPGXWTVCM5K3MZ2QIISGMY2NFKLCGFJ3QWDH --send=no --no-cache -- lastprice --asset \{\"Other\":\"BTC\"\}
+{"price":"5157127118108900373","timestamp":1796303100}
+exit=0
+
+$ stellar contract invoke --network testnet --id CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63 --source-account GAZVISCPFN5C7FIXKMONAPGXWTVCM5K3MZ2QIISGMY2NFKLCGFJ3QWDH --send=no --no-cache -- price --asset \{\"Other\":\"BTC\"\} --timestamp 1796127300
+null
+exit=0
+
+$ stellar contract invoke --network testnet --id CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63 --source-account GAZVISCPFN5C7FIXKMONAPGXWTVCM5K3MZ2QIISGMY2NFKLCGFJ3QWDH --send=no --no-cache -- prices --asset \{\"Other\":\"BTC\"\} --records 2
+[{"price":"5157127118108900373","timestamp":1796303100},{"price":"5109667193857212347","timestamp":1796302800},{"price":"5109791346099647249","timestamp":1796302500}]
+exit=0
+
+$ stellar contract invoke --network testnet --id CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63 --source-account GAZVISCPFN5C7FIXKMONAPGXWTVCM5K3MZ2QIISGMY2NFKLCGFJ3QWDH --send=no --no-cache -- lastprice --asset \{\"Other\":\"UNKNOWN_SEPCHECK40\"\}
+null
+exit=0
+Thu Dec  3 13:06:51 UTC 2026

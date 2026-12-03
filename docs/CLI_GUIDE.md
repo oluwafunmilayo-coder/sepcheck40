@@ -1,9 +1,10 @@
 # SEPCheck40 CLI
 
-Use `sepcheck40 --help` for the current command syntax. Build the binary with `cargo build --locked --bin sepcheck40`. Every command accepts `--format json|markdown|sarif` and `--out FILE`. Reports go to stdout and, when requested, to the file. Diagnostics go to stderr.
+Use `sepcheck40 --help` for the current command syntax. Build the binary with `cargo build --locked --bin sepcheck40`. Each verification command accepts `--format json|markdown|sarif` and `--out FILE`. Reports go to stdout and, when requested, to the file. Diagnostics go to stderr.
 
 | Command | Verification |
 | --- | --- |
+| `prepare-snapshot DIRECTORY --oracle-wasm FILE` | Write a seeded fixture's ledger and expected results into a new directory. |
 | `conformance` | Nineteen probes across the seven SEP-40 methods on a seeded oracle. |
 | `conformance --script3` | Same probes on the bundled Script3 v1.4.0 WASM. The unknown-asset calls fail this case. |
 | `conformance --snapshot STATE.json --case CASE.json` | Run seven-method conformance probes against an initialized oracle in a Soroban SDK ledger snapshot. |
@@ -12,11 +13,26 @@ Use `sepcheck40 --help` for the current command syntax. Build the binary with `c
 | `verify-feed FILE` | Check price histories by asset and report TWAP, jitter and any configured policy failures. |
 | `verify-metadata FILE` | Validate SEP-40 asset encodings in JSON and require a usable positive resolution. |
 
-The first three commands can use `--oracle-wasm FILE` with a build of this repository's oracle fixture. `resilience` and `compare` also take `--consumer-wasm FILE` with a build of the lending fixture. Without WASM flags these commands register and run native Rust contract implementations in the Soroban host.
+Use `--oracle-wasm FILE` with this repository's oracle fixture. Script3 and imported snapshots select their own WASM. `resilience` and `compare` also take `--consumer-wasm FILE` with a build of the lending fixture. Without WASM flags these commands register and run native Rust contract implementations in the Soroban host.
 
-## Snapshot case
+## Replay a snapshot
 
-Export ledger state using `Env::to_ledger_snapshot_file` after populating the host with the contract WASM and its state. Choose the expected quotes independently of the checker. Include the exact oracle address, observed ledger state, ordered asset list, an unsupported asset, and the most recent known records in descending timestamp order. Use a timestamp whose resolution bucket should be unavailable. If the snapshot lacks dependencies used by the contract, the report contains a host invocation failure.
+Run these commands from the repository root after installing the tools listed in the README. Choose a new output directory on subsequent runs.
+
+```sh
+cargo build --locked --bin sepcheck40
+stellar contract build --locked --optimize=false --package sepcheck40-oracle-fixture
+target/debug/sepcheck40 prepare-snapshot target/demo-snapshot \
+  --oracle-wasm target/wasm32v1-none/release/sepcheck40_oracle_fixture.wasm
+target/debug/sepcheck40 conformance --snapshot target/demo-snapshot/ledger.json \
+  --case target/demo-snapshot/case.json --out target/demo-snapshot/report.json
+```
+
+The fixture returns 200 for the latest BTC price and 175 for the preceding observation, both with two decimals. The 13 probes cover all seven methods, the one-record and full-history windows, a missing timestamp, and unknown assets. Each probe starts with the same ledger state. JSON includes the arguments, expected and observed Soroban XDR values, typed errors and changed ledger entries with their before and after values and TTLs. Ledger deltas are observations. A TTL extension alone does not change the conformance result.
+
+### Use your own ledger and expectations
+
+Export ledger state using `Env::to_ledger_snapshot_file` after populating the host with the contract WASM and its state. Choose the expected quotes independently of the checker. Include the exact oracle address, observed ledger state, ordered asset list, an unsupported asset, and the most recent known records in descending timestamp order. Use a timestamp whose resolution bucket should be unavailable. Provide the contract instance, matching WASM and all state reachable by the probes, including TTLs and dependent contracts. Use independently sourced expectations. An omitted data key can look identical to a legitimately absent quote. A pass covers the supplied ledger and the listed calls. Supply only state you can share with report readers, since reports may include changed ledger entries.
 
 ```json
 {
@@ -50,7 +66,10 @@ Provide `--now UNIX --max-age SECONDS` to reject future observations and stale l
 | 0 | All requested checks passed, or help was displayed. |
 | 1 | At least one verification check failed or lacked required data. |
 | 2 | Invalid command, input, host setup or report output. |
+| 3 | Snapshot probes are unsupported, with no observed mismatch. This includes a missing or expired target instance or WASM. |
 
 JSON host and feed reports carry `schema_version: 1`. Price values larger than JSON consumers can safely represent are emitted as strings in TWAP and position fields. SARIF 2.1.0 contains findings without fabricating source code locations. A SARIF consumer can use the CLI exit code as a gate.
+
+An observed mismatch takes precedence if the same run also contains unsupported probes. Treat any nonzero exit as a failed gate.
 
 For a SARIF example, run `sepcheck40 verify-feed examples/fixtures/failing_ticks.json --format sarif`. Its exit code is 1.

@@ -4,7 +4,7 @@ use sepcheck40::SorobanOracleRunner;
 fn host_resilience_checks_specific_results_and_rollback() {
     let report = SorobanOracleRunner::run_resilience_suite();
     assert!(report.all_passed(), "{report:#?}");
-    assert_eq!(report.outcomes.len(), 8);
+    assert_eq!(report.outcomes.len(), 15);
     let md = report.to_markdown();
     assert!(md.contains("**Status:** PASS"));
     assert!(md.contains("future_quote_rejected"));

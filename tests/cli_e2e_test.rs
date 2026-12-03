@@ -15,7 +15,7 @@ fn cli_resilience_subcommand_json_and_markdown() {
         String::from_utf8_lossy(&out.stderr)
     );
     let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(json["outcomes"].as_array().unwrap().len(), 8);
+    assert_eq!(json["outcomes"].as_array().unwrap().len(), 15);
 
     let md = Command::new(bin)
         .args(["resilience", "--format", "markdown"])
@@ -38,7 +38,7 @@ fn cli_compare_proves_safe_vs_vulnerable_divergence() {
     );
     let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     let outcomes = json["outcomes"].as_array().unwrap();
-    assert_eq!(outcomes.len(), 8);
+    assert_eq!(outcomes.len(), 15);
     let stale = outcomes
         .iter()
         .find(|item| item["scenario"] == "stale_price_fault_rejected")

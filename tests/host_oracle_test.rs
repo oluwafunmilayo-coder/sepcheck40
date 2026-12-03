@@ -39,6 +39,8 @@ fn fixture_keeps_asset_identity_and_timestamp_order() {
     assert!(client.price(&usdc, &1_700_000_400).is_none());
     assert_eq!(client.prices(&usdc, &u32::MAX).unwrap().len(), 2);
     assert!(client.prices(&usdc, &0).is_none());
+    assert!(writer.try_set_price(&usdc, &200, &1_700_000_101).is_err());
+    assert_eq!(client.lastprice(&usdc).unwrap().timestamp, 1_700_000_100);
 }
 
 #[contract]
@@ -100,7 +102,7 @@ fn upstream_wasm_passes_known_quotes_and_exposes_unknown_asset_errors() {
     assert!(failures
         .iter()
         .all(|item| item.scenario.ends_with("_unknown_asset")
-            && item.detail.contains("contract error")));
+            && item.detail.contains("contract error: Error(Contract, #2)")));
     assert!(report
         .outcomes
         .iter()

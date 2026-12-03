@@ -26,6 +26,7 @@ impl Sep40OracleContract {
     // Only for isolated tests. Accepts invalid values so consumer policy can be exercised.
     pub fn set_price(env: Env, asset: Asset, price: i128, timestamp: u64) {
         assert!(Self::assets(env.clone()).contains(&asset));
+        assert_eq!(timestamp % u64::from(Self::resolution(env.clone())), 0);
         let key = Key::History(asset);
         let mut history = Self::history(&env, &key);
         history.set(timestamp, price);

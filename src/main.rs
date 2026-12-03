@@ -9,6 +9,8 @@ use std::{env, fs, io, process::ExitCode};
 const USAGE: &str = "Usage: sepcheck40 <command> [options]
 
 Commands:
+  prepare-snapshot DIRECTORY --oracle-wasm FILE
+      Export an initialized fixture ledger and its independent expectations.
   conformance [--oracle-wasm FILE | --script3 | --snapshot FILE --case FILE]
       Probe all seven SEP-40 methods against a fixture or an imported ledger snapshot.
   resilience [--oracle-wasm FILE] [--consumer-wasm FILE]
@@ -22,7 +24,7 @@ Commands:
 
 All commands accept --format json|markdown|sarif (default json) and --out FILE.
 WASM options take builds of the repository fixture contracts.
-Exit codes: 0 all required checks passed, 1 verification failed, 2 invocation or input error.";
+Exit codes: 0 pass, 1 verification failed, 2 invocation or input error, 3 unsupported snapshot probes.";
 
 #[derive(Debug, Deserialize)]
 #[serde(untagged)]
@@ -313,19 +315,38 @@ fn read(path: &str) -> Result<Vec<u8>, String> {
     fs::read(path).map_err(|error| format!("could not read {path:?}: {error}"))
 }
 
-fn run(args: &[String]) -> Result<bool, String> {
+fn run(args: &[String]) -> Result<u8, String> {
     let Some((command, args)) = args.split_first() else {
         return Err("a command is required (see --help)".into());
     };
     if !matches!(
         command.as_str(),
-        "conformance" | "resilience" | "compare" | "verify-feed" | "verify-metadata"
+        "prepare-snapshot"
+            | "conformance"
+            | "resilience"
+            | "compare"
+            | "verify-feed"
+            | "verify-metadata"
     ) {
         return Err(format!("unknown command {command:?} (see --help)"));
     }
     if args == ["--help"] || args == ["-h"] {
         println!("{USAGE}");
-        return Ok(true);
+        return Ok(0);
+    }
+    if command == "prepare-snapshot" {
+        let [directory, flag, wasm] = args else {
+            return Err("usage: prepare-snapshot DIRECTORY --oracle-wasm FILE".into());
+        };
+        if flag != "--oracle-wasm" {
+            return Err("prepare-snapshot requires --oracle-wasm FILE".into());
+        }
+        let wasm = read(wasm)?;
+        std::panic::catch_unwind(|| {
+            sepcheck40::snapshot_case::prepare_fixture(&wasm, directory.as_ref())
+        })
+        .map_err(|_| "could not initialize fixture WASM".to_string())??;
+        return Ok(0);
     }
     let (path, options) = if matches!(command.as_str(), "verify-feed" | "verify-metadata") {
         let (path, options) = args
@@ -336,7 +357,7 @@ fn run(args: &[String]) -> Result<bool, String> {
         (None, args)
     };
     let opts = parse_opts(command, options)?;
-    let (passed, rendered) = match (command.as_str(), path) {
+    let (status, rendered) = match (command.as_str(), path) {
         ("verify-feed", Some(path)) => {
             let report = feed(path, &read(path)?, &opts)?;
             let passed = report.violations.is_empty();
@@ -349,7 +370,7 @@ fn run(args: &[String]) -> Result<bool, String> {
                 ),
                 _ => json(&report)?,
             };
-            (passed, output)
+            (u8::from(!passed), output)
         }
         ("verify-metadata", Some(path)) => {
             let metadata: OracleMetadata = serde_json::from_slice(&read(path)?)
@@ -363,7 +384,7 @@ fn run(args: &[String]) -> Result<bool, String> {
                 )?,
                 _ => json(&report)?,
             };
-            (report.is_conformant(), output)
+            (u8::from(!report.is_conformant()), output)
         }
         _ => {
             let oracle = opts.oracle_wasm.map(read).transpose()?;
@@ -403,7 +424,7 @@ fn run(args: &[String]) -> Result<bool, String> {
                 )?,
                 _ => json(&report)?,
             };
-            (report.all_passed(), output)
+            (report.exit_code(), output)
         }
     };
     if let Some(path) = opts.out {
@@ -413,7 +434,7 @@ fn run(args: &[String]) -> Result<bool, String> {
     use io::Write as _;
     writeln!(io::stdout().lock(), "{rendered}")
         .map_err(|error| format!("could not write report: {error}"))?;
-    Ok(passed)
+    Ok(status)
 }
 
 fn main() -> ExitCode {
@@ -423,8 +444,7 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     match run(&args) {
-        Ok(true) => ExitCode::SUCCESS,
-        Ok(false) => ExitCode::from(1),
+        Ok(status) => ExitCode::from(status),
         Err(error) => {
             eprintln!("error: {error}");
             ExitCode::from(2)

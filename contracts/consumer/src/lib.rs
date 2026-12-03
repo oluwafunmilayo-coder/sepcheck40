@@ -1,6 +1,6 @@
 #![no_std]
 
-use sep_40_oracle::{Asset, PriceFeedClient};
+use sep_40_oracle::{Asset, PriceData, PriceFeedClient};
 use soroban_sdk::{
     contract, contracterror, contractimpl, contracttype, symbol_short, Address, Env,
 };
@@ -15,6 +15,10 @@ pub enum BorrowError {
     StaleQuote = 4,
     Arithmetic = 5,
     InsufficientCollateral = 6,
+    OracleUnavailable = 7,
+    InvalidHistory = 8,
+    ExcessiveMovement = 9,
+    TwapDeviation = 10,
 }
 
 #[contracttype]
@@ -74,8 +78,11 @@ impl LendingConsumerContract {
         // A provisional write makes the rollback check observable when the call fails.
         storage.set(&symbol_short!("position"), &position);
 
-        let quote = PriceFeedClient::new(&env, &oracle)
-            .lastprice(&asset)
+        let client = PriceFeedClient::new(&env, &oracle);
+        let quote = client
+            .try_lastprice(&asset)
+            .map_err(|_| BorrowError::OracleUnavailable)?
+            .map_err(|_| BorrowError::OracleUnavailable)?
             .ok_or(BorrowError::MissingQuote)?;
         if enforce {
             if quote.price <= 0 {
@@ -94,6 +101,9 @@ impl LendingConsumerContract {
             .price
             .checked_mul(100)
             .ok_or(BorrowError::Arithmetic)?;
+        if enforce {
+            Self::check_history(&client, &asset, &quote)?;
+        }
         let debt = position
             .debt
             .checked_add(draw)
@@ -104,5 +114,50 @@ impl LendingConsumerContract {
         position.debt = debt;
         storage.set(&symbol_short!("position"), &position);
         Ok(position)
+    }
+
+    fn check_history(
+        client: &PriceFeedClient<'_>,
+        asset: &Asset,
+        spot: &PriceData,
+    ) -> Result<(), BorrowError> {
+        let history = client
+            .try_prices(asset, &3)
+            .map_err(|_| BorrowError::OracleUnavailable)?
+            .map_err(|_| BorrowError::OracleUnavailable)?
+            .ok_or(BorrowError::InvalidHistory)?;
+        if history.len() != 3 {
+            return Err(BorrowError::InvalidHistory);
+        }
+        let read = |index| {
+            history
+                .try_get(index)
+                .map_err(|_| BorrowError::OracleUnavailable)?
+                .ok_or(BorrowError::InvalidHistory)
+        };
+        let latest = read(0)?;
+        let previous = read(1)?;
+        let oldest = read(2)?;
+        if latest.price != spot.price
+            || latest.timestamp != spot.timestamp
+            || previous.price <= 0
+            || oldest.price <= 0
+            || latest.timestamp.checked_sub(previous.timestamp) != Some(300)
+            || previous.timestamp.checked_sub(oldest.timestamp) != Some(300)
+        {
+            return Err(BorrowError::InvalidHistory);
+        }
+
+        if spot.price.abs_diff(previous.price) > (previous.price as u128) / 3 {
+            return Err(BorrowError::ExcessiveMovement);
+        }
+        // Linear interpolation over the preceding interval, excluding the spot quote.
+        let low = previous.price.min(oldest.price);
+        let high = previous.price.max(oldest.price);
+        let twap = low + (high - low) / 2;
+        if spot.price.abs_diff(twap) > (twap as u128) / 5 {
+            return Err(BorrowError::TwapDeviation);
+        }
+        Ok(())
     }
 }

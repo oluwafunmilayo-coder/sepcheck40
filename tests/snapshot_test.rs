@@ -80,9 +80,17 @@ fn cli_replays_external_wasm_from_ledger_snapshot() {
     let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(report["backend"], "ledger-snapshot");
     let checks = report["outcomes"].as_array().unwrap();
-    assert_eq!(checks.len(), 12);
+    assert_eq!(checks.len(), 13);
     for check in checks {
         let name = check["scenario"].as_str().unwrap();
         assert_eq!(check["passed"], !name.ends_with("_unsupported"), "{check}");
+        let observed = &check["snapshot_probe"];
+        assert_eq!(observed["unsupported"], false);
+        assert_eq!(observed["ledger_changes"], serde_json::json!([]));
+        if name.ends_with("_unsupported") {
+            assert!(!observed["error"].is_null(), "{check}");
+        } else {
+            assert_eq!(observed["returned"], observed["expected"], "{check}");
+        }
     }
 }

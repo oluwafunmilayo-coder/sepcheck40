@@ -22,6 +22,8 @@ pub struct OracleResilienceOutcome {
     pub detail: String,
     #[serde(skip_serializing_if = "std::vec::Vec::is_empty", default)]
     pub states: std::vec::Vec<ConsumerObservation>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub snapshot_probe: Option<crate::snapshot_case::SnapshotObservation>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -65,14 +67,45 @@ impl OracleResilienceReport {
         !self.outcomes.is_empty() && self.outcomes.iter().all(|o| o.passed)
     }
 
+    pub fn exit_code(&self) -> u8 {
+        if self.all_passed() {
+            return 0;
+        }
+        if self.outcomes.iter().any(|item| {
+            !item.passed
+                && !item
+                    .snapshot_probe
+                    .as_ref()
+                    .is_some_and(|probe| probe.unsupported)
+        }) || self.outcomes.is_empty()
+        {
+            return 1;
+        }
+        3
+    }
+
     pub fn to_markdown(&self) -> String {
-        let status = if self.all_passed() { "PASS" } else { "FAIL" };
+        let status = match self.exit_code() {
+            0 => "PASS",
+            3 => "UNSUPPORTED",
+            _ => "FAIL",
+        };
         let mut out = format!(
             "# Soroban host verification\n\n- **Status:** {status}\n- **Backend:** {}\n- **Ledger timestamp:** {}\n",
             self.backend, self.ledger_timestamp
         );
         for outcome in &self.outcomes {
-            let status = if outcome.passed { "PASS" } else { "FAIL" };
+            let status = if outcome.passed {
+                "PASS"
+            } else if outcome
+                .snapshot_probe
+                .as_ref()
+                .is_some_and(|probe| probe.unsupported)
+            {
+                "UNSUPPORTED"
+            } else {
+                "FAIL"
+            };
             out.push_str(&format!(
                 "\n## {} ({status})\n\n{:?}\n",
                 outcome.scenario, outcome.detail
@@ -126,6 +159,7 @@ pub fn run_contract_probes(
                 scenario: probe.scenario.clone(),
                 passed,
                 states: std::vec::Vec::new(),
+                snapshot_probe: None,
                 detail: format!(
                     "call {:?}{:?}, expected {expected:?}, observed {observed}",
                     probe.method, probe.args
@@ -338,7 +372,7 @@ impl SorobanOracleRunner {
         compare: bool,
     ) -> OracleResilienceReport {
         let env = test_env();
-        let (asset, _, _, _) = assets(&env);
+        let (asset, other, _, _) = assets(&env);
         let cases = [
             (
                 "healthy_price_quote",
@@ -390,6 +424,55 @@ impl SorobanOracleRunner {
                 Err(BorrowError::MissingQuote),
             ),
             (
+                "excessive_movement_rejected",
+                Some((300, NOW)),
+                14_000,
+                Err(BorrowError::ExcessiveMovement),
+                Ok(30_000),
+            ),
+            (
+                "twap_deviation_rejected",
+                Some((240, NOW)),
+                11_000,
+                Err(BorrowError::TwapDeviation),
+                Ok(24_000),
+            ),
+            (
+                "twap_boundary_accepted",
+                Some((216, NOW)),
+                8_000,
+                Ok(21_600),
+                Ok(21_600),
+            ),
+            (
+                "incomplete_history_rejected",
+                Some((200, NOW)),
+                8_000,
+                Err(BorrowError::InvalidHistory),
+                Ok(20_000),
+            ),
+            (
+                "cross_asset_quote_isolated",
+                None,
+                8_000,
+                Err(BorrowError::MissingQuote),
+                Err(BorrowError::MissingQuote),
+            ),
+            (
+                "invalid_asset_rejected",
+                None,
+                8_000,
+                Err(BorrowError::MissingQuote),
+                Err(BorrowError::MissingQuote),
+            ),
+            (
+                "oracle_unavailable",
+                None,
+                8_000,
+                Err(BorrowError::OracleUnavailable),
+                Err(BorrowError::OracleUnavailable),
+            ),
+            (
                 "arithmetic_overflow_rejected",
                 Some((i128::MAX, NOW)),
                 8_000,
@@ -399,10 +482,31 @@ impl SorobanOracleRunner {
         ];
         let mut outcomes = std::vec::Vec::new();
         for (scenario, quote, draw, safe_expectation, control_expectation) in cases {
-            let id = fixture_oracle(&env, oracle_wasm, vec![&env, asset.clone()]);
-            if let Some((price, timestamp)) = quote {
-                Sep40OracleContractClient::new(&env, &id).set_price(&asset, &price, &timestamp);
-            }
+            let listed = if scenario == "invalid_asset_rejected" {
+                vec![&env, other.clone()]
+            } else {
+                vec![&env, asset.clone(), other.clone()]
+            };
+            let id = if scenario == "oracle_unavailable" {
+                use soroban_sdk::testutils::Address as _;
+                Address::generate(&env)
+            } else {
+                let id = fixture_oracle(&env, oracle_wasm, listed);
+                let writer = Sep40OracleContractClient::new(&env, &id);
+                writer.set_price(&other, &10_000, &NOW);
+                if let Some((price, timestamp)) = quote {
+                    writer.set_price(&asset, &price, &timestamp);
+                    if scenario != "incomplete_history_rejected" {
+                        let oldest = match scenario {
+                            "twap_deviation_rejected" | "twap_boundary_accepted" => 160,
+                            _ => 200,
+                        };
+                        writer.set_price(&asset, &oldest, &(timestamp - 600));
+                        writer.set_price(&asset, &200, &(timestamp - 300));
+                    }
+                }
+                id
+            };
             let mut passed = true;
             let mut states = std::vec::Vec::new();
             let mut detail =
@@ -462,6 +566,7 @@ impl SorobanOracleRunner {
             outcomes.push(OracleResilienceOutcome {
                 scenario: scenario.into(),
                 states,
+                snapshot_probe: None,
                 passed,
                 detail,
             });
